@@ -175,6 +175,44 @@ caso('apagar um ator enquanto o projeto roda tira ele do palco', async (p) => {
 });
 
 /* ---------- salvar ---------- */
+caso('arquivo com blocos que não se encaixam é recusado e não vai para o navegador', async (p) => {
+  const { b, e, pilha, ws } = m.apoio;
+  await abrirApp(p);
+  const quebrados = {
+    'entrada que não existe': b('mov_mover', { inputs: { NADA: e(b('mov_mover')) } }),
+    'bloco depois de sempre': pilha(b('ct_sempre'), b('mov_mover')),
+    'número onde vai sim/não': b('ct_se', { inputs: { COND: e(b('op_soma')) } }),
+  };
+  for (const [nome, ruim] of Object.entries(quebrados)) {
+    // no segundo ator: o primeiro abre normal, o erro só apareceria depois
+    const projeto = demo({ bola: [pilha(b('ev_bandeira'), ruim)] });
+    projeto.nome = 'Quebrado';
+    const bytes = await m.projeto.serializar(projeto);
+    await escolher(p, () => botao(p, 'Abrir arquivo .myvrellogic').click(), { name: 'q.myvrellogic', mimeType: 'application/octet-stream', buffer: Buffer.from(bytes) });
+    await p.locator('dialog', { hasText: 'Não deu para abrir' }).waitFor();
+    await p.keyboard.press('Escape');
+    assert.equal(await p.locator('.nome-projeto').inputValue(), 'Meu projeto', nome);
+    assert.equal((await guardados(p)).length, 1, nome + ': foi guardado');
+  }
+  // um já guardado assim (versão antiga, por exemplo) não impede o app de abrir
+  const antigo = demo({ robo: [pilha(b('ev_bandeira'), quebrados['entrada que não existe'])] });
+  await p.evaluate((projeto) => new Promise((ok) => {
+    const abrir = indexedDB.open('myvrel-logic', 1);
+    abrir.onsuccess = () => {
+      const t = abrir.result.transaction(['indice', 'dados'], 'readwrite');
+      t.objectStore('indice').put({ id: 'velho', nome: projeto.nome, atualizado: Date.now() + 1000 });
+      t.objectStore('dados').put({ id: 'velho', projeto });
+      t.oncomplete = () => { localStorage.setItem('myvrel-ultimo', 'velho'); ok(); };
+    };
+  }), antigo);
+  await p.reload();
+  await p.locator('dialog', { hasText: 'Não deu para abrir' }).waitFor();
+  await p.keyboard.press('Escape');
+  await p.waitForSelector('body.pronto');
+  assert.equal(await p.locator('.nome-projeto').inputValue(), 'Meu projeto');
+  assert.ok((await guardados(p)).some((x) => x.nome === 'Teste'), 'o projeto antigo não é apagado');
+});
+
 caso('salva sozinho mesmo com um laço rodando', async (p) => {
   await abrirApp(p);
   await importar(p, demo({ robo: [andarSempre()] }));

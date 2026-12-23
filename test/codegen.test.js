@@ -76,7 +76,8 @@ test('blocos próprios viram funções; recursão cede um quadro', () => {
     b('procedures_callnoreturn', { extraState: { name: 'pular alto', params: ['altura'] }, inputs: { ARG0: n(1) } }),
   )) };
   const js = corpo(projeto({ blocos: ws(def, pilha(b('ev_bandeira'), b('procedures_callnoreturn', { extraState: { name: 'pular alto', params: ['altura'] }, inputs: { ARG0: n(50) } }))) }));
-  assert.match(js, /async function pular_alto\(eu, altura\) \{\n\s+await eu\.quadro\(\);\n\s+eu\.mudarY\(num\(altura\)\);/);
+  // chamar a si mesmo no fim vira laço, sem "return" inalcançável
+  assert.match(js, /const pular_alto = recursivo\(async \(eu, altura\) => \{\n\s+while \(true\) \{\n\s+await eu\.quadro\(\);\n\s+eu\.mudarY\(num\(altura\)\);\n\s+altura = 1;\n\s+continue;\n\s+\}/);
   assert.match(js, /await pular_alto\(eu, 50\);/);
 });
 
@@ -116,5 +117,13 @@ test('campo com nome do protótipo de Object não gera código quebrado', () => 
     const codigo = gerarPrograma(p);
     assert.doesNotMatch(codigo, /native code|\[object/);
     new Function('Myvrel', codigo);
+  }
+});
+
+test('nome comprido com letras de 4 bytes não é cortado no meio', () => {
+  for (const sobra of ['', 'a']) {
+    const id = identificador(sobra + '𠀀'.repeat(50), new Set());
+    assert.ok(id.isWellFormed(), 'sobrou meia letra');
+    new Function(`var ${id};`);
   }
 });

@@ -236,6 +236,7 @@ export const ui = {
   arquivoInvalido: 'Não deu para abrir este arquivo: ',
   midiaInvalida: 'Este arquivo não é uma imagem ou som aceito.',
   grandeDemais: 'Arquivo grande demais.',
+  blocosQuebrados: 'os blocos não se encaixam.',
   semEspaco: 'O navegador não conseguiu salvar. Baixe o arquivo do projeto para não perder o trabalho.',
   fazAlgo: 'faça algo',
   turbo: 'rápido',

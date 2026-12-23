@@ -417,3 +417,57 @@ test('parâmetro com o mesmo nome de um bloco próprio não esconde o bloco', as
   assert.equal(s.motor.globais.v, 1);
   assert.deepEqual(s.erros, []);
 });
+
+/* ---------- blocos que chamam a si mesmos ---------- */
+const chama = (nome, ...args) => b('procedures_callnoreturn', { extraState: { name: nome }, inputs: Object.fromEntries(args.map((a, i) => ['ARG' + i, a])) });
+const meuBloco = (nome, blocos, { params = [], turbo = 'TRUE' } = {}) => b('procedures_defnoreturn', {
+  fields: { NAME: nome, TURBO: turbo }, extraState: { params: params.map((p) => ({ name: p, id: p })) }, inputs: { STACK: e(pilha(...blocos)) },
+});
+
+test('bloco que se chama sem parar e sem ser no fim para com erro, sem estourar a memória', async () => {
+  const s = rodar(projeto({ variaveis: [vari('v')], blocos: ws(
+    meuBloco('p', [chama('p'), mudar('v')]),
+    bandeira(chama('p')),
+  ) }));
+  s.motor.iniciar();
+  await s.quadros(10);
+  assert.equal(s.erros.length, 1);
+  assert.match(String(s.erros[0]), /vezes demais/);
+  assert.deepEqual(s.motor.rodando(), []);
+});
+
+test('chamar a si mesmo como última ação vira laço: não tem limite', async () => {
+  const conta = b('var_mudar', { fields: { VAR: { id: 'v' } }, inputs: { VALOR: n(1) } });
+  const p = projeto({ variaveis: [vari('v')], blocos: ws(meuBloco('p', [conta, chama('p')], { turbo: 'FALSE' }), bandeira(chama('p'))) });
+  assert.match(gerarPrograma(p), /while \(true\)/);
+  const s = rodar(p);
+  s.motor.iniciar();
+  await s.quadros(6);
+  assert.ok(s.motor.globais.v > 20000, 'parou em ' + s.motor.globais.v);
+  const antes = s.motor.globais.v;
+  await s.quadros(1);
+  assert.ok(s.motor.globais.v > antes, 'o laço parou');
+  assert.deepEqual(s.erros, []);
+});
+
+test('cada script tem o seu limite de chamadas', async () => {
+  const descer = meuBloco('p', [
+    b('ct_se', { inputs: { COND: e(b('op_maior', { inputs: { A: e(b('variables_get', { fields: { VAR: { id: 'n' } } })), B: n(0) } })), DO: e(pilha(
+      chama('p', e(b('op_sub', { inputs: { A: e(b('variables_get', { fields: { VAR: { id: 'n' } } })), B: n(1) } }))),
+      mudar('v'),
+    )) } }),
+  ], { params: ['n'] });
+  const s = rodar(projeto({ variaveis: [vari('v')], blocos: ws(descer, bandeira(chama('p', n(15000))), bandeira(chama('p', n(15000)))) }));
+  s.motor.iniciar();
+  await s.quadros(3);
+  assert.deepEqual(s.erros, []);
+  assert.equal(s.motor.globais.v, 30000);
+});
+
+test('efeito de cor com infinito não vira "não é número"', async () => {
+  const inf = e(b('op_div', { inputs: { A: n(1), B: n(0) } }));
+  const s = rodar(projeto({ blocos: ws(bandeira(b('apa_mudar_efeito', { fields: { EFEITO: 'cor' }, inputs: { V: inf } }))) }));
+  s.motor.iniciar();
+  await s.quadros(2);
+  assert.equal(s.ator().efeitos.cor, 0);
+});

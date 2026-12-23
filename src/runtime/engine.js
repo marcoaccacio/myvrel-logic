@@ -11,6 +11,8 @@ const ORCAMENTO_MS = 12; // tempo máximo de um quadro rodando laços sem desenh
 // "sem atualizar a tela" ainda cede depois disto, para nunca travar o palco
 const TURBO_MS = 500;
 const TURBO_VOLTAS = 100000;
+const LIMITE_DE_CHAMADAS = 20000; // o mesmo do motor em Python
+const LONGE = 1e6; // "andar infinito" (1 dividido por 0) vai só até a borda
 
 /* ---------- valores, como no Scratch ---------- */
 function num(v) {
@@ -128,10 +130,23 @@ export function criarMotor({ agora = () => performance.now(), aleatorio = Math.r
     });
   }
 
+  // blocos que chamam a si mesmos: sem limite, a memória acaba e a aba cai
+  const recursivo = (fn) => async (eu, ...args) => {
+    const t = atual;
+    if (!t || t.morta) throw PARAR;
+    if (t.fundo >= LIMITE_DE_CHAMADAS) throw new Error('um bloco chamou a si mesmo vezes demais');
+    t.fundo++;
+    try {
+      return await fn(eu, ...args);
+    } finally {
+      t.fundo--;
+    }
+  };
+
   function iniciarThread(alvo, script, reiniciar) {
     const i = threads.findIndex((t) => !t.morta && t.alvo === alvo && t.script === script);
     if (i >= 0 && !reiniciar) return threads[i];
-    const nova = { alvo, script, morta: false, dormindo: false, continuar: null, cedeu: null, turbo: 0, voltas: 0, desde: 0 };
+    const nova = { alvo, script, morta: false, dormindo: false, continuar: null, cedeu: null, turbo: 0, voltas: 0, desde: 0, fundo: 0 };
     if (i >= 0) {
       threads[i].morta = true;
       // o script reiniciado mantém o lugar na fila
@@ -281,8 +296,8 @@ export function criarMotor({ agora = () => performance.now(), aleatorio = Math.r
       if (this.ehPalco) return;
       const x0 = this.px;
       const y0 = this.py;
-      this.px = num(x);
-      this.py = num(y);
+      this.px = limitar(num(x), -LONGE, LONGE);
+      this.py = limitar(num(y), -LONGE, LONGE);
       const c = caixa(this);
       const margem = Math.min(15, Math.floor(Math.min(c.dir - c.esq, c.topo - c.base) / 2));
       const lx = LARGURA / 2 - margem;
@@ -298,7 +313,8 @@ export function criarMotor({ agora = () => performance.now(), aleatorio = Math.r
     arrastarPara(x, y) { this.irPara(x, y, true); }
     mover(passos) {
       const a = (90 - this.direcao) * grau;
-      this.irPara(this.px + num(passos) * arred(Math.cos(a)), this.py + num(passos) * arred(Math.sin(a)));
+      const quanto = limitar(num(passos), -LONGE, LONGE);
+      this.irPara(this.px + quanto * arred(Math.cos(a)), this.py + quanto * arred(Math.sin(a)));
     }
     mudarX(d) { this.irPara(this.px + num(d), this.py); }
     mudarY(d) { this.irPara(this.px, this.py + num(d)); }
@@ -323,7 +339,7 @@ export function criarMotor({ agora = () => performance.now(), aleatorio = Math.r
     }
     async deslizar(segundos, x, y) {
       const de = { x: this.px, y: this.py };
-      const para = { x: num(x), y: num(y) };
+      const para = { x: limitar(num(x), -LONGE, LONGE), y: limitar(num(y), -LONGE, LONGE) };
       const duracao = num(segundos) * 1000;
       const inicio = agora();
       while (duracao > 0) {
@@ -413,7 +429,7 @@ export function criarMotor({ agora = () => performance.now(), aleatorio = Math.r
       let x = num(v);
       if (nome === 'fantasma') x = limitar(x, 0, 100);
       else if (nome === 'brilho') x = limitar(x, -100, 100);
-      else x = ((x % 200) + 200) % 200;
+      else x = Number.isFinite(x) ? ((x % 200) + 200) % 200 : 0;
       this.efeitos[nome] = x;
       redesenhar = true;
     }
@@ -595,6 +611,7 @@ export function criarMotor({ agora = () => performance.now(), aleatorio = Math.r
 
   const api = {
     globais,
+    recursivo,
     num,
     igual: (a, b) => comparar(a, b) === 0,
     maior: (a, b) => comparar(a, b) > 0,
@@ -625,7 +642,7 @@ export function criarMotor({ agora = () => performance.now(), aleatorio = Math.r
     zerarCronometro() { inicioCronometro = agora(); },
     andamento: () => andamento,
     definirAndamento(v) { andamento = limitar(num(v), 20, 500); },
-    mudarAndamento(d) { this.definirAndamento(andamento + num(d)); },
+    mudarAndamento(d) { api.definirAndamento(andamento + num(d)); }, // sem "this": o programa a chama solta
     de(prop, objeto) {
       const a = objetoChamado(objeto);
       const props = { x: 'x', y: 'y', direcao: 'direcao', numero_fantasia: 'numeroFantasia', nome_fantasia: 'nomeFantasia', numero_cenario: 'numeroFantasia', nome_cenario: 'nomeFantasia', tamanho: 'tamanho', volume: 'volume' };

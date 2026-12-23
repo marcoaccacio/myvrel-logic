@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { gerarPrograma } from '../src/core/codegen.js';
-import { gerarPython } from '../src/core/python.js';
+import { gerarPython, identificadorPy } from '../src/core/python.js';
 import { BLOCOS, MENUS_FIXOS } from '../src/core/blocks.js';
 import { criarMotor } from '../src/runtime/engine.js';
 import { b, n, t, e, pilha, ws, projeto, menu } from './apoio.js';
@@ -101,8 +101,9 @@ const bandeira = (...blocos) => pilha(b('ev_bandeira'), ...blocos);
 const repetir = (vezes, ...blocos) => b('ct_repetir', { inputs: { N: typeof vezes === 'number' ? n(vezes) : vezes, DO: e(pilha(...blocos)) } });
 
 /* ---------- todos os blocos ---------- */
-// Um projeto com cada bloco da tabela ao menos uma vez.
-function comTodosOsBlocos() {
+// Um projeto com cada bloco da tabela ao menos uma vez. Com `separados`, cada um
+// fica no seu próprio script: em fila, quem espera esconderia os que vêm depois.
+function comTodosOsBlocos({ separados = false } = {}) {
   const comandos = [];
   const chapeus = [];
   const argumento = (a) => {
@@ -132,8 +133,8 @@ function comTodosOsBlocos() {
   return projeto({
     variaveis: [vari('v'), vari('log', [])],
     blocos: ws(
-      bandeira(...comandos.filter((c) => !solto.has(c.type))),
-      ...comandos.filter((c) => solto.has(c.type)).map((c) => bandeira(c)),
+      ...(separados ? [] : [bandeira(...comandos.filter((c) => !solto.has(c.type)))]),
+      ...comandos.filter((c) => (separados ? c.type !== 'ct_parar' : solto.has(c.type))).map((c) => bandeira(c)),
       ...chapeus,
     ),
   });
@@ -147,6 +148,15 @@ test('todo bloco vira Python que compila e roda sem erro', { skip: semPython }, 
 test('todo bloco também roda sem erro no JavaScript', async () => {
   const r = await rodarJS(comTodosOsBlocos(), 60);
   assert.deepEqual(r.erros, []);
+});
+
+test('cada bloco, sozinho no seu script, roda no JavaScript sem erro', async () => {
+  const r = await rodarJS(comTodosOsBlocos({ separados: true }), 60);
+  assert.deepEqual(r.erros, []);
+});
+
+test('cada bloco, sozinho no seu script, roda no Python sem erro', { skip: semPython }, () => {
+  assert.deepEqual(rodarPython(comTodosOsBlocos({ separados: true }), 60).erros, []);
 });
 
 test('o código Python é legível', () => {
@@ -298,4 +308,41 @@ test('nomes que são palavras do Python não quebram o código', { skip: semPyth
     assert.deepEqual(r.erros, [], nome);
     assert.equal(r.estado.atores[0].x, 5, nome);
   }
+});
+
+test('nomes com caracteres que o Python recusa viram identificadores que ele aceita', { skip: semPython }, () => {
+  const nomes = ['a\u200cb', 'a\u200db', 'ア\u30fbイ', 'a' + '𠀀'.repeat(45), '𠀀'.repeat(50)];
+  const usados = new Set();
+  const ids = nomes.map((x) => identificadorPy(x, usados));
+  assert.ok(ids.every((x) => x.isWellFormed()), 'sobrou meia letra');
+  const resposta = execFileSync(PYTHON, ['-c', 'import json,sys; print(json.dumps([x for x in json.load(sys.stdin) if not x.isidentifier()]))'], { input: JSON.stringify(ids), encoding: 'utf8' });
+  assert.deepEqual(JSON.parse(resposta), []);
+});
+
+test('recursão sem fim vira erro: o Python não fecha sozinho', { skip: semPython }, () => {
+  const def = b('procedures_defnoreturn', { fields: { NAME: 'p', TURBO: true }, extraState: { params: [] }, inputs: { STACK: e(pilha(
+    b('procedures_callnoreturn', { extraState: { name: 'p' } }),
+    mudar('v', n(1)),
+  )) } });
+  const r = rodarPython(projeto({ variaveis: [vari('v')], blocos: ws(def, bandeira(b('procedures_callnoreturn', { extraState: { name: 'p' } }))) }), 5);
+  assert.equal(r.erros.length, 1);
+  assert.match(r.erros[0], /RecursionError/);
+});
+
+test('andar ou ir para o infinito (1 dividido por 0) para na borda, nos dois motores', async () => {
+  const inf = (s) => op('op_div', { A: n(s), B: n(0) });
+  const faz = (tipo, inputs) => b(tipo, { inputs });
+  const p = projeto({ variaveis: [vari('log', [])], blocos: ws(bandeira(
+    faz('mov_ir_xy', { X: n(0), Y: n(50) }),
+    faz('mov_mover', { PASSOS: inf(1) }), guardar(e(b('mov_x'))), guardar(e(b('mov_y'))),
+    faz('mov_def_x', { X: inf(-1) }), guardar(e(b('mov_x'))),
+    faz('mov_mudar_y', { DY: inf(1) }), guardar(e(b('mov_y'))),
+    faz('mov_deslizar_xy', { SEGS: n(0.2), X: inf(1), Y: inf(-1) }), guardar(e(b('mov_x'))), guardar(e(b('mov_y'))),
+    b('apa_def_efeito', { fields: { EFEITO: 'cor' }, inputs: { V: inf(1) } }),
+  )) });
+  const { estado, erros } = await rodarJS(p, 20);
+  assert.deepEqual(erros, []);
+  // o ator de teste tem 40x40: na borda sobram 15 pontos dele à vista
+  assert.deepEqual(estado.globais.log, [245, 50, -245, 185, 245, -185]);
+  if (!semPython) await mesmoResultado(p, 20);
 });

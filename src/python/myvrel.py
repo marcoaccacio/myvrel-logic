@@ -22,12 +22,15 @@ ALTURA = 360
 MAX_CLONES = 300
 ORCAMENTO_MS = 12
 TURBO_MS = 500
+LONGE = 1e6  # "andar infinito" (1 dividido por 0) vai só até a borda
 TURBO_VOLTAS = 100000
 GRAU = math.pi / 180
 PASTA = os.path.dirname(os.path.abspath(__file__))
 INF = float('inf')
 NAN = float('nan')
-sys.setrecursionlimit(20000)  # blocos próprios que chamam a si mesmos
+# Blocos próprios que chamam a si mesmos. Antes do 3.12 cada chamada em aberto
+# ocupa a pilha do sistema, e um limite alto fecharia o programa sem aviso.
+sys.setrecursionlimit(20000 if sys.version_info >= (3, 12) else 3500)
 
 # ---------- valores, como no Scratch ----------
 _NUMERO = re.compile(r'[+-]?(Infinity|(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?)', re.ASCII)
@@ -559,7 +562,7 @@ class Alvo:
         if self.eh_palco:
             return
         x0, y0 = self.px, self.py
-        self.px, self.py = num(x), num(y)
+        self.px, self.py = _limitar(num(x), -LONGE, LONGE), _limitar(num(y), -LONGE, LONGE)
         esq, dir_, base, topo = caixa(self)
         menor_lado = min(dir_ - esq, topo - base)
         margem = min(15, math.floor(menor_lado / 2)) if math.isfinite(menor_lado) else 15
@@ -586,7 +589,8 @@ class Alvo:
 
     def mover(self, passos):
         a = (90 - self.direcao) * GRAU
-        self.ir_para(self.px + num(passos) * _arred(math.cos(a)), self.py + num(passos) * _arred(math.sin(a)))
+        quanto = _limitar(num(passos), -LONGE, LONGE)
+        self.ir_para(self.px + quanto * _arred(math.cos(a)), self.py + quanto * _arred(math.sin(a)))
 
     def mudar_x(self, d):
         self.ir_para(self.px + num(d), self.py)
@@ -628,7 +632,7 @@ class Alvo:
             self.ir_para(*p)
 
     async def deslizar(self, segundos, x, y):
-        x0, y0, x1, y1 = self.px, self.py, num(x), num(y)
+        x0, y0, x1, y1 = self.px, self.py, _limitar(num(x), -LONGE, LONGE), _limitar(num(y), -LONGE, LONGE)
         duracao = num(segundos) * 1000
         inicio = self.motor.agora()
         while duracao > 0:

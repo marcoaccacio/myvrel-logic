@@ -9,7 +9,7 @@ const RESERVADAS = new Set(('break case catch class const continue debugger defa
   'Math String Number Array Object Boolean Date JSON Promise ' +
   // nomes usados pelo código gerado
   'Myvrel eu ator palco globais num maior menor igual juntar letra tamanho contem resto aleatorio seno cosseno tangente ' +
-  'arcoSeno arcoCosseno arcoTangente resposta teclaPressionada mouseAbaixado mouseX mouseY cronometro zerarCronometro de variavelDe atual ' +
+  'arcoSeno arcoCosseno arcoTangente recursivo resposta teclaPressionada mouseAbaixado mouseX mouseY cronometro zerarCronometro de variavelDe atual ' +
   'diasDesde2000 juntarLista apagarItem inserirItem substituirItem item posicaoNaLista listaContem andamento definirAndamento mudarAndamento').split(' '));
 // i, j, k, i3, iMax...: variáveis dos laços gerados
 const DE_LACO = /^[ijk]\d*(Max)?$/;
@@ -23,8 +23,11 @@ export function citar(s) {
 
 const ehIdentificador = (s) => /^[\p{ID_Start}_$][\p{ID_Continue}$]*$/u.test(s);
 
+// por caractere, não por unidade UTF-16: slice() partiria letras de 4 bytes
+export const primeiros = (s, n) => Array.from(s).slice(0, n).join('');
+
 export function identificador(nome, usados) {
-  let base = String(nome).trim().replace(/\s+/g, '_').replace(/[^\p{ID_Continue}]/gu, '_').slice(0, 60) || 'x';
+  let base = primeiros(String(nome).trim().replace(/\s+/g, '_').replace(/[^\p{ID_Continue}]/gu, '_'), 60) || 'x';
   if (!/^[\p{ID_Start}_]/u.test(base)) base = '_' + base;
   if (RESERVADAS.has(base) || DE_LACO.test(base)) base += '_';
   let id = base;
@@ -54,6 +57,7 @@ class Contexto {
 // Acesso aos campos e entradas de um bloco, usado pelas funções js() da tabela.
 function acesso(ctx, bloco, def) {
   const entrada = (nome) => bloco.inputs?.[nome]?.block || bloco.inputs?.[nome]?.shadow;
+  const cauda = ctx.cauda; // guardado: ler um corpo muda ctx.cauda antes do próximo
   const c = {
     q: citar,
     numero: comoNumero,
@@ -86,7 +90,7 @@ function acesso(ctx, bloco, def) {
     },
     s(nome, sobe = 0, fim = '') {
       ctx.profundidade += sobe;
-      const corpo = indentar(comandos(ctx, entrada(nome)));
+      const corpo = indentar(comandos(ctx, entrada(nome), cauda));
       ctx.profundidade -= sobe;
       return [corpo, fim].filter(Boolean).join('\n');
     },
@@ -130,7 +134,8 @@ function expressao(ctx, bloco) {
   return def.js(acesso(ctx, bloco, def));
 }
 
-function comando(ctx, bloco) {
+// `cauda` é o bloco próprio cuja última ação é chamar a si mesmo: vira "continue".
+function comando(ctx, bloco, cauda) {
   if (bloco.type === 'procedures_callnoreturn') {
     const proc = ctx.procs.get(bloco.extraState?.name);
     if (!proc) return '';
@@ -139,22 +144,34 @@ function comando(ctx, bloco) {
       const b = filho?.block || filho?.shadow;
       return b ? expressao(ctx, b)[0] : '""';
     });
+    if (proc === cauda) {
+      const nomes = proc.params.map((x) => x.ident);
+      const novos = args.length > 1 ? `[${nomes.join(', ')}] = [${args.join(', ')}];\n` : args.length ? `${nomes[0]} = ${args[0]};\n` : '';
+      return novos + 'continue;';
+    }
     return `await ${proc.id}(${['eu', ...args].join(', ')});`;
   }
   const def = definicao(bloco);
   if (def.forma !== 'cmd') throw new Error('Bloco desconhecido como comando: ' + bloco.type);
+  ctx.cauda = bloco.type === 'ct_se' || bloco.type === 'ct_se_senao' ? cauda : null;
   return def.js(acesso(ctx, bloco, def));
 }
 
 // Segue a corrente "next" sem recursão: scripts longos não estouram a pilha.
-function comandos(ctx, bloco) {
-  const linhas = [];
-  for (let b = bloco; b; b = b.next?.block) {
-    if (b.disabledReasons?.length) continue;
-    const code = comando(ctx, b);
-    if (code) linhas.push(code);
-  }
-  return linhas.join('\n');
+function comandos(ctx, bloco, cauda = null) {
+  const corrente = [];
+  for (let b = bloco; b; b = b.next?.block) if (!b.disabledReasons?.length) corrente.push(b);
+  return corrente.map((b, i) => comando(ctx, b, i === corrente.length - 1 ? cauda : null)).filter(Boolean).join('\n');
+}
+
+// A última ação (direta ou dentro de um "se") é uma chamada a si mesmo?
+export function temCauda(procs, proc, bloco) {
+  let ultimo = null;
+  for (let b = bloco; b; b = b.next?.block) if (!b.disabledReasons?.length) ultimo = b;
+  if (!ultimo) return false;
+  if (ultimo.type === 'procedures_callnoreturn') return procs.get(ultimo.extraState?.name) === proc;
+  if (ultimo.type !== 'ct_se' && ultimo.type !== 'ct_se_senao') return false;
+  return ['DO', 'SENAO'].some((nome) => temCauda(procs, proc, ultimo.inputs?.[nome]?.block));
 }
 
 export function* todosOsBlocos(raiz) {
@@ -205,11 +222,19 @@ export function marcarRecursivos(procs) {
 
 function procedimento(ctx, p) {
   ctx.params = new Map(p.params.map((x) => [x.id, x.ident]));
-  let corpo = [p.recursivo ? 'await eu.quadro();' : '', comandos(ctx, p.bloco.inputs?.STACK?.block)].filter(Boolean).join('\n');
+  const inicio = p.bloco.inputs?.STACK?.block;
+  const laco = temCauda(ctx.procs, p, inicio);
+  const acoes = comandos(ctx, inicio, laco ? p : null);
+  let corpo = [p.recursivo ? 'await eu.quadro();' : '', acoes, laco && !acoes.endsWith('continue;') ? 'return;' : ''].filter(Boolean).join('\n');
   ctx.params = new Map();
+  if (laco) corpo = `while (true) {\n${indentar(corpo)}\n}`;
   const turbo = p.bloco.fields?.TURBO;
   if (turbo === true || turbo === 'TRUE') corpo = `await eu.semAtualizar(async () => {\n${indentar(corpo)}\n});`;
-  return `async function ${p.id}(${['eu', ...p.params.map((x) => x.ident)].join(', ')}) {\n${indentar(corpo)}\n}`;
+  const nomes = ['eu', ...p.params.map((x) => x.ident)].join(', ');
+  if (!p.recursivo) return `async function ${p.id}(${nomes}) {\n${indentar(corpo)}\n}`;
+  // recursivo() limita quantas chamadas ficam abertas, para a memória não acabar
+  ctx.imports.add('recursivo');
+  return `const ${p.id} = recursivo(async (${nomes}) => {\n${indentar(corpo)}\n});`;
 }
 
 function registro(ctx, variavelAlvo, chapeu, opcoes) {

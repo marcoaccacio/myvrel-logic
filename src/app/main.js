@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { criarEditor } from './editor.js';
+import { criarEditor, conferirBlocos } from './editor.js';
 import { painelDeAtores, painelDeDados, painelDeMidia } from './panels.js';
 import { el, icone, botaoIcone, baixar, nomeDeArquivo } from './dom.js';
 import { abrirJanela, avisar, confirmar } from './dialogs.js';
@@ -287,7 +287,9 @@ function usar(novo, doId, atualizado) {
 async function abrirDoNavegador(qual) {
   const dados = await armazem.ler(qual.id);
   try {
-    usar(validarProjeto(dados), qual.id, qual.atualizado);
+    const projetoSalvo = validarProjeto(dados);
+    conferirBlocos(projetoSalvo);
+    usar(projetoSalvo, qual.id, qual.atualizado);
     return true;
   } catch (e) {
     await avisar(t.arquivoInvalido + (e instanceof ErroProjeto ? e.message : ''));
@@ -362,6 +364,7 @@ async function abrirArquivo() {
     if (arquivo.size > MAX_ARQUIVO) throw new ErroProjeto(t.grandeDemais);
     const novo = await desserializar(new Uint8Array(await arquivo.arrayBuffer()));
     // confere se os blocos montam de verdade antes de guardar
+    conferirBlocos(novo);
     gerarPrograma(novo);
     await salvarAgora();
     await comecar(novo);

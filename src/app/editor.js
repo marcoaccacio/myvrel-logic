@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Uma área do Blockly que mostra os blocos do ator selecionado.
 import { Blockly, TEMA, caixaDeFerramentas, blocoDaPaleta, ligarMenus } from './blockly-setup.js';
-import { removerBlocosDaVariavel, renomearReferencias, nomeUnico, novoId } from '../core/project.js';
+import { removerBlocosDaVariavel, renomearReferencias, nomeUnico, novoId, ErroProjeto } from '../core/project.js';
 import { ui as t } from './i18n/pt-BR.js';
 import { perguntar, avisar, abrirJanela } from './dialogs.js';
 import { el } from './dom.js';
@@ -18,6 +18,37 @@ function nomesEmUso(projeto, menosId) {
     for (const v of a.blocos?.variables || []) if (v.id !== menosId && !proprios.has(v.id)) nomes.add(v.name);
   }
   return nomes;
+}
+
+// Põe no workspace os blocos de um ator, junto com as variáveis que ele enxerga.
+function montar(projeto, alvo, ws) {
+  const proprias = [...projeto.variaveis, ...alvo.variaveis].map((v) => ({ id: v.id, name: v.nome, type: v.tipo === 'lista' ? 'lista' : '' }));
+  const ids = new Set(proprias.map((v) => v.id));
+  const nomes = new Set(proprias.map((v) => v.type + '\n' + v.name));
+  const json = JSON.parse(JSON.stringify(alvo.blocos || {}));
+  const parametros = (json.variables || []).filter((v) => !ids.has(v.id) && !nomes.has((v.type || '') + '\n' + v.name));
+  json.variables = [...proprias, ...parametros];
+  Blockly.serialization.workspaces.load(json, ws, { recordUndo: false });
+}
+
+// Um arquivo pode passar na validação e ter blocos que não se encaixam. Monta
+// todos numa área invisível antes de o projeto entrar na tela ou no navegador.
+export function conferirBlocos(projeto) {
+  Blockly.Events.disable();
+  const ws = new Blockly.Workspace();
+  try {
+    for (const alvo of todosOsAlvos(projeto)) {
+      ws.clear();
+      ws.getVariableMap().clear();
+      montar(projeto, alvo, ws);
+    }
+  } catch (e) {
+    console.error(e);
+    throw new ErroProjeto(t.blocosQuebrados);
+  } finally {
+    ws.dispose();
+    Blockly.Events.enable();
+  }
 }
 
 export function criarEditor(div, app) {
@@ -157,13 +188,7 @@ export function criarEditor(div, app) {
       ws.clear();
       ws.getVariableMap().clear();
       ws.updateToolbox(caixaDeFerramentas(alvo === p.palco));
-      const proprias = [...p.variaveis, ...alvo.variaveis].map((v) => ({ id: v.id, name: v.nome, type: v.tipo === 'lista' ? 'lista' : '' }));
-      const ids = new Set(proprias.map((v) => v.id));
-      const nomes = new Set(proprias.map((v) => v.type + '\n' + v.name));
-      const json = JSON.parse(JSON.stringify(alvo.blocos || {}));
-      const parametros = (json.variables || []).filter((v) => !ids.has(v.id) && !nomes.has((v.type || '') + '\n' + v.name));
-      json.variables = [...proprias, ...parametros];
-      Blockly.serialization.workspaces.load(json, ws, { recordUndo: false });
+      montar(p, alvo, ws);
       ws.clearUndo();
       apagadas.clear();
       carregado = alvo;

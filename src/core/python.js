@@ -2,7 +2,7 @@
 // Blocos (serialização do Blockly) -> Python legível, para rodar com python/myvrel.py.
 // Todo texto vindo do projeto passa por citarPy(); nomes viram identificadores limpos.
 import { BLOCOS } from './blocks.js';
-import { comoNumero, textoNumerico, topos, ehChapeu, marcarRecursivos } from './codegen.js';
+import { comoNumero, textoNumerico, topos, ehChapeu, marcarRecursivos, primeiros, temCauda } from './codegen.js';
 
 // Funções do myvrel que o código gerado pode importar.
 export const DO_MYVREL = ('num dividir potencia10 maior menor igual juntar letra tamanho contem resto aleatorio arredondar modulo piso teto ' +
@@ -26,7 +26,8 @@ export function citarPy(s) {
 
 export function identificadorPy(nome, usados) {
   // o Python iguala letras "compatíveis" (NFKC): normaliza antes de comparar
-  let base = String(nome).normalize('NFKC').trim().replace(/\s+/g, '_').replace(/[^\p{XID_Continue}]/gu, '_').slice(0, 60) || 'x';
+  // U+200C, U+200D e U+30FB contam como letra no JavaScript, mas não em todo Python
+  let base = primeiros(String(nome).normalize('NFKC').trim().replace(/\s+/g, '_').replace(/[^\p{XID_Continue}]|[\u200c\u200d\u30fb]/gu, '_'), 60) || 'x';
   if (!/^[\p{XID_Start}_]/u.test(base) || base.startsWith('__')) base = 'x' + base;
   if (RESERVADAS.has(base)) base += '_';
   let id = base;
@@ -328,21 +329,12 @@ function comandos(ctx, bloco, cauda = null) {
   return corrente.map((b, i) => comando(ctx, b, i === corrente.length - 1 ? cauda : null)).filter(Boolean).join('\n');
 }
 
-// A última ação (direta ou dentro de um "se") é uma chamada a si mesmo?
-function temCauda(ctx, proc, bloco) {
-  let ultimo = null;
-  for (let b = bloco; b; b = b.next?.block) if (ativo(b)) ultimo = b;
-  if (!ultimo) return false;
-  if (ultimo.type === 'procedures_callnoreturn') return ctx.procs.get(ultimo.extraState?.name) === proc;
-  if (ultimo.type !== 'ct_se' && ultimo.type !== 'ct_se_senao') return false;
-  return ['DO', 'SENAO'].some((nome) => temCauda(ctx, proc, ultimo.inputs?.[nome]?.block));
-}
-
 function procedimento(ctx, p) {
   ctx.params = new Map(p.params.map((x) => [x.id, x.ident]));
   const inicio = p.bloco.inputs?.STACK?.block;
-  const laco = temCauda(ctx, p, inicio);
-  let corpo = [p.recursivo ? 'await eu.quadro()' : '', comandos(ctx, inicio, laco ? p : null), laco ? 'return' : ''].filter(Boolean).join('\n') || 'pass';
+  const laco = temCauda(ctx.procs, p, inicio);
+  const acoes = comandos(ctx, inicio, laco ? p : null);
+  let corpo = [p.recursivo ? 'await eu.quadro()' : '', acoes, laco && acoes.split('\n').at(-1) !== 'continue' ? 'return' : ''].filter(Boolean).join('\n') || 'pass';
   ctx.params = new Map();
   if (laco) corpo = `while True:\n${indentar(corpo)}`;
   const turbo = p.bloco.fields?.TURBO;

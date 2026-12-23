@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Lista de atores, dados do ator selecionado, fantasias e sons.
 import { el, botaoIcone, icone } from './dom.js';
-import { abrirJanela, avisar, confirmar } from './dialogs.js';
+import { abrirJanela, avisar, confirmar, cheio } from './dialogs.js';
 import { escolherArquivo, fantasiaDeArquivo, somDeArquivo } from './media.js';
 import { editarDesenho } from './pintor.js';
 import { editarSom } from './editor-som.js';
 import { ui as t, menus } from './i18n/pt-BR.js';
 import { ATORES, CENARIOS, SONS } from '../core/biblioteca.js';
-import { novoAtor, nomeUnico, renomearReferencias, novoId } from '../core/project.js';
+import { novoAtor, nomeUnico, renomearReferencias, novoId, LIMITES } from '../core/project.js';
 
 const miniatura = (f) => el('img', { src: f?.dados || '', alt: '', draggable: false });
 const nomes = (lista) => lista.map((x) => x.nome);
@@ -37,6 +37,7 @@ async function converter(arquivo, como) {
 /* ---------- atores ---------- */
 export function painelDeAtores(app, raiz) {
   async function adicionar() {
+    if (cheio(app.projeto().atores, LIMITES.atores)) return;
     const itens = ATORES.map((a) => ({ nome: a.nome, fantasias: a.fantasias() }));
     const escolha = await escolherDaBiblioteca(t.adicionarAtor, itens, (i) => miniatura(i.fantasias[0]), 'image/*');
     if (!escolha) return;
@@ -57,6 +58,7 @@ export function painelDeAtores(app, raiz) {
 
   function duplicar(ator) {
     const p = app.projeto();
+    if (cheio(p.atores, LIMITES.atores)) return;
     app.editor.guardar();
     const copia = structuredClone(ator);
     copia.nome = nomeUnico(ator.nome, nomes(p.atores));
@@ -194,6 +196,7 @@ export function painelDeMidia(app, raiz) {
 
   async function adicionarFantasia() {
     const alvo = app.alvo();
+    if (cheio(alvo.fantasias, LIMITES.fantasias)) return;
     const palco = ehPalco();
     const itens = palco ? CENARIOS.map((c) => c()) : ATORES.flatMap((a) => a.fantasias().map((f) => ({ ...f, nome: a.fantasias().length > 1 ? `${a.nome} ${f.nome}` : a.nome })));
     let f = await escolherDaBiblioteca(palco ? t.cenarios : t.fantasias, itens, miniatura, 'image/*');
@@ -206,6 +209,7 @@ export function painelDeMidia(app, raiz) {
 
   async function adicionarSom() {
     const alvo = app.alvo();
+    if (cheio(alvo.sons, LIMITES.sons)) return;
     const itens = SONS.map((s) => s.criar());
     let s = await escolherDaBiblioteca(t.sons, itens, () => icone('tocar'), 'audio/*');
     if (s?.arquivo) s = await converter(s.arquivo, somDeArquivo);
@@ -218,6 +222,7 @@ export function painelDeMidia(app, raiz) {
   async function desenharFantasia(i) {
     const alvo = app.alvo();
     const palco = ehPalco();
+    if (i === undefined && cheio(alvo.fantasias, LIMITES.fantasias)) return;
     const antiga = i === undefined ? null : alvo.fantasias[i];
     const nome = antiga?.nome || nomeUnico(palco ? t.cenario : t.fantasia, nomes(alvo.fantasias));
     const nova = await editarDesenho({ fantasia: antiga, cenario: palco, nome });
@@ -248,7 +253,7 @@ export function painelDeMidia(app, raiz) {
         botaoIcone('lapis', t.editar, () => desenharFantasia(i)),
         i > 0 ? botaoIcone('cima', t.subir, () => trocar(i - 1)) : null,
         i < lista.length - 1 ? botaoIcone('baixo', t.descer, () => trocar(i + 1)) : null,
-        botaoIcone('duplicar', t.duplicar, () => { adicionarItem(lista, { ...f }); mudou(); }),
+        botaoIcone('duplicar', t.duplicar, () => { if (!cheio(lista, LIMITES.fantasias)) { adicionarItem(lista, { ...f }); mudou(); } }),
         botaoIcone('apagar', t.apagar, () => {
           if (lista.length === 1) return void avisar(t.ultimaFantasia);
           lista.splice(i, 1);
@@ -264,6 +269,7 @@ export function painelDeMidia(app, raiz) {
   // sem posição: som novo; com posição: muda o que está nela
   async function mexerNoSom(i) {
     const alvo = app.alvo();
+    if (i === undefined && cheio(alvo.sons, LIMITES.sons)) return;
     const antigo = i === undefined ? null : alvo.sons[i];
     const nome = antigo?.nome || nomeUnico(t.som, nomes(alvo.sons));
     const novo = await editarSom({ som: antigo, nome });

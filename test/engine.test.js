@@ -471,3 +471,44 @@ test('efeito de cor com infinito não vira "não é número"', async () => {
   await s.quadros(2);
   assert.equal(s.ator().efeitos.cor, 0);
 });
+
+test('a lista na memória para em 200 mil itens, como no Scratch', async () => {
+  const s = rodar(projeto({ variaveis: [{ id: 'l', nome: 'l', tipo: 'lista', valor: Array(199990).fill(1) }], blocos: ws(bandeira(
+    b('ct_sempre', { inputs: { DO: e(b('lis_adicionar', { fields: { LISTA: { id: 'l' } }, inputs: { ITEM: n(1) } })) } }),
+  )) }));
+  s.motor.iniciar();
+  await s.quadros(5);
+  assert.equal(s.motor.globais.l.length, 200000);
+});
+
+const receber = (m, ...blocos) => pilha(b('ev_receber', { fields: { MSG: m } }), ...blocos);
+// "quando receber X: transmita X" é um laço comum no Scratch: cada volta é um passo
+// novo do laço do quadro, nunca um laço sem fim dentro do mesmo passo
+for (const [nome, scripts, porQuadro = 2] of [
+  ['uma mensagem que transmite a si mesma', (volta, envia) => [bandeira(envia('a')), receber('a', ...volta, envia('a'))]],
+  ['que transmite a si mesma e espera', (volta, envia) => [bandeira(envia('a')), receber('a', ...volta, envia('a', true))]],
+  ['duas mensagens que se chamam', (volta, envia) => [bandeira(envia('a')), receber('a', ...volta, envia('b')), receber('b', envia('a'))]],
+  // os clones novos rodam no mesmo quadro, até o limite de clones
+  ['um clone que cria o próximo e se apaga', (volta) => [
+    bandeira(b('ct_criar_clone', { inputs: { ALVO: menu('alvoClone', '_eu_') } })),
+    pilha(b('ct_como_clone'), ...volta, b('ct_criar_clone', { inputs: { ALVO: menu('alvoClone', '_eu_') } }), b('ct_apagar_clone')),
+  ], 301],
+]) {
+  test(`não trava o quadro: ${nome}`, async () => {
+    const k = () => e(b('variables_get', { fields: { VAR: { id: 'k' } } }));
+    const volta = [
+      b('mov_mover', { inputs: { PASSOS: n(1) } }), // pede para redesenhar
+      b('var_mudar', { fields: { VAR: { id: 'k' } }, inputs: { VALOR: n(1) } }),
+      // trava de segurança: sem a correção, o teste falha em vez de nunca terminar
+      b('ct_se', { inputs: { COND: e(b('op_maior', { inputs: { A: k(), B: n(10000) } })), DO: e(b('ct_parar', { fields: { OP: 'tudo' } })) } }),
+    ];
+    const envia = (m, esperar) => b(esperar ? 'ev_transmitir_esperar' : 'ev_transmitir', { inputs: { MSG: menu('mensagem', m) } });
+    const p = projeto({ variaveis: [vari('k')], blocos: ws(...scripts(volta, envia)) });
+    p.mensagens = ['a', 'b'];
+    const s = rodar(p);
+    s.motor.iniciar();
+    await s.quadros(10);
+    assert.ok(s.motor.globais.k >= 4 && s.motor.globais.k <= 10 * porQuadro, `voltas em 10 quadros: ${s.motor.globais.k}`);
+    assert.deepEqual(s.erros, []);
+  });
+}

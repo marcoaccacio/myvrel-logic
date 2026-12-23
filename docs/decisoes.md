@@ -27,7 +27,9 @@ Do Scratch, também não há: volume do microfone, os efeitos olho de peixe, red
 - Arquivos `.myvrellogic` são validados campo a campo antes de abrir.
 - O editor de desenho é só de pixels (não é vetorial): editar um desenho da biblioteca o transforma em PNG.
 - Os editores não têm "salvar": o que está na tela ao fechar é o que fica. Há desfazer e refazer.
-- Sons editados ou gravados viram WAV mono de 16 bits a 22050 Hz, com no máximo um minuto.
+- Como no Scratch, uma lista vai até 200 mil itens. Um texto montado com "junte" vai até 100 mil letras.
+- Um projeto vai até 300 atores, 200 fantasias e 200 sons por ator, 1000 variáveis, 500 mensagens e um arquivo de 100 MB. O editor avisa antes de passar disso, para nada ser salvo sem poder reabrir.
+- Sons editados ou gravados viram WAV mono de 16 bits a 22050 Hz. A gravação para em um minuto; um som enviado que já era maior continua inteiro ao ser editado.
 
 ## Python
 

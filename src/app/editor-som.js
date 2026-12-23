@@ -8,7 +8,8 @@ import { ui as t, som as nomes } from './i18n/pt-BR.js';
 import * as op from '../core/som.js';
 import { paraWav } from '../core/wav.js';
 
-const MAXIMO = 60 * TAXA; // um minuto
+const MINUTO = 60 * TAXA;
+const MAX_HISTORICO = 50e6; // amostras guardadas para o desfazer (uns 200 MB)
 
 const EFEITOS = [
   ['alto', (a, i, j) => op.ganho(a, i, j, 1.25)],
@@ -34,6 +35,8 @@ export async function editarSom({ som, nome }) {
     }
   }
   const original = amostras;
+  // gravar e esticar param em um minuto; um som que já era maior não é cortado
+  const maximo = Math.max(MINUTO, original.length);
   const passado = [];
   const futuro = [];
   let trecho = null; // [início, fim] em amostras
@@ -56,9 +59,9 @@ export async function editarSom({ som, nome }) {
 
   function mudar(novas) {
     passado.push(amostras);
-    if (passado.length > 30) passado.shift();
+    while (passado.length > 1 && (passado.length > 30 || passado.reduce((n, a) => n + a.length, 0) > MAX_HISTORICO)) passado.shift();
     futuro.length = 0;
-    amostras = novas.length > MAXIMO ? novas.slice(0, MAXIMO) : novas;
+    amostras = novas.length > maximo ? novas.slice(0, maximo) : novas;
     pintar();
   }
   function voltar(de, para) {
@@ -129,7 +132,7 @@ export async function editarSom({ som, nome }) {
     const pedacos = [];
     gravador.ondataavailable = (e) => pedacos.push(e.data);
     const terminou = new Promise((ok) => { gravador.onstop = ok; });
-    const limite = setTimeout(() => gravacao?.parar(), (MAXIMO / TAXA) * 1000);
+    const limite = setTimeout(() => gravacao?.parar(), (MINUTO / TAXA) * 1000);
     gravacao = {
       async parar() {
         gravacao = null;

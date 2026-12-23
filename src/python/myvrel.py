@@ -22,6 +22,8 @@ ALTURA = 360
 MAX_CLONES = 300
 ORCAMENTO_MS = 12
 TURBO_MS = 500
+MAX_ITENS = 200000  # por lista, como no Scratch
+MAX_LETRAS = 100000  # por texto
 LONGE = 1e6  # "andar infinito" (1 dividido por 0) vai só até a borda
 TURBO_VOLTAS = 100000
 GRAU = math.pi / 180
@@ -143,7 +145,7 @@ def dividir(a, b):
 
 
 def juntar(a, b):
-    return texto(a) + texto(b)
+    return (texto(a) + texto(b))[:MAX_LETRAS]
 
 
 def letra(i, t):
@@ -1058,13 +1060,15 @@ class Motor:
         return _CEDE
 
     def _iniciar_thread(self, alvo, script, reiniciar):
-        i = next((k for k, t in enumerate(self.threads) if not t.morta and t.alvo is alvo and t.script is script), -1)
-        if i >= 0 and not reiniciar:
+        # uma que acabou de morrer ainda está na lista: o lugar dela é reaproveitado
+        i = next((k for k, t in enumerate(self.threads) if t.alvo is alvo and t.script is script), -1)
+        if i >= 0 and not reiniciar and not self.threads[i].morta:
             return self.threads[i]
         nova = _Thread(alvo, script)
         if i >= 0:
             self.threads[i].morta = True
-            self.threads.insert(i + 1, nova)  # o script reiniciado mantém o lugar na fila
+            # o reiniciado fica no mesmo lugar, como no Scratch: se já passou a vez, só roda na volta seguinte
+            self.threads[i] = nova
         else:
             self.threads.append(nova)
         return nova
@@ -1147,7 +1151,8 @@ class Motor:
         ativas = True
         while ativas:
             i = 0
-            while i < len(self.threads):  # a lista pode crescer durante o laço
+            fim = len(self.threads) + MAX_CLONES
+            while i < len(self.threads) and i < fim:  # a lista pode crescer durante o laço
                 t = self.threads[i]
                 if not t.morta and not t.dormindo:
                     self._avancar(t)
@@ -1156,6 +1161,11 @@ class Motor:
             voltas += 1
             ativas = (not self.redesenhar and voltas < 5000 and self.agora() - inicio < ORCAMENTO_MS
                       and any(not t.dormindo for t in self.threads))
+        # listas que crescem sem parar são cortadas a cada quadro, antes de encher a memória
+        for variaveis in [self.globais] + [a.vars for a in [self.palco] + self.camadas]:
+            for v in variaveis.values():
+                if isinstance(v, list) and len(v) > MAX_ITENS:
+                    del v[MAX_ITENS:]
 
     def tecla(self, nome, abaixada):
         nome = nome.lower()

@@ -12,6 +12,8 @@ const ORCAMENTO_MS = 12; // tempo máximo de um quadro rodando laços sem desenh
 const TURBO_MS = 500;
 const TURBO_VOLTAS = 100000;
 const LIMITE_DE_CHAMADAS = 20000; // o mesmo do motor em Python
+const MAX_ITENS = 200000; // por lista, como no Scratch
+const MAX_LETRAS = 100000; // por texto: o mesmo que cabe no projeto salvo
 const LONGE = 1e6; // "andar infinito" (1 dividido por 0) vai só até a borda
 
 /* ---------- valores, como no Scratch ---------- */
@@ -31,6 +33,12 @@ const grau = Math.PI / 180;
 const arred = (x) => Math.round(x * 1e10) / 1e10;
 const quaseInteiro = (x) => (Math.abs(x - Math.round(x)) < 1e-9 ? Math.round(x) : x);
 const limitar = (x, min, max) => Math.min(max, Math.max(min, x));
+// como o Python: um emoji é uma letra (e não duas metades de uma)
+const letras = (s) => Array.from(String(s));
+// listas que crescem sem parar são cortadas a cada quadro, antes de encher a memória
+function aparar(vars) {
+  for (const v of Object.values(vars)) if (Array.isArray(v) && v.length > MAX_ITENS) v.length = MAX_ITENS;
+}
 const normalizarDirecao = (d) => ((((d + 179) % 360) + 360) % 360) - 179;
 
 /* ---------- caneta: cor, saturação e brilho de 0 a 100 ---------- */
@@ -144,13 +152,15 @@ export function criarMotor({ agora = () => performance.now(), aleatorio = Math.r
   };
 
   function iniciarThread(alvo, script, reiniciar) {
-    const i = threads.findIndex((t) => !t.morta && t.alvo === alvo && t.script === script);
-    if (i >= 0 && !reiniciar) return threads[i];
+    // uma que acabou de morrer ainda está na lista: o lugar dela é reaproveitado
+    const i = threads.findIndex((t) => t.alvo === alvo && t.script === script);
+    if (i >= 0 && !reiniciar && !threads[i].morta) return threads[i];
     const nova = { alvo, script, morta: false, dormindo: false, continuar: null, cedeu: null, turbo: 0, voltas: 0, desde: 0, fundo: 0 };
     if (i >= 0) {
       threads[i].morta = true;
-      // o script reiniciado mantém o lugar na fila
-      threads.splice(i + 1, 0, nova);
+      // O reiniciado fica no mesmo lugar, como no Scratch: se já passou a vez,
+      // só roda na volta seguinte. Senão "transmita a mim mesmo" nunca acabaria.
+      threads[i] = nova;
     } else threads.push(nova);
     return nova;
   }
@@ -384,7 +394,7 @@ export function criarMotor({ agora = () => performance.now(), aleatorio = Math.r
     /* aparência */
     dizer(texto, tipo = 'fala') {
       const s = typeof texto === 'number' ? String(Math.round(texto * 100) / 100) : String(texto);
-      this.fala = s === '' ? null : { texto: s.slice(0, 330), tipo };
+      this.fala = s === '' ? null : { texto: letras(s.slice(0, 660)).slice(0, 330).join(''), tipo };
       redesenhar = true;
     }
     pensar(texto) { this.dizer(texto, 'pensamento'); }
@@ -616,9 +626,9 @@ export function criarMotor({ agora = () => performance.now(), aleatorio = Math.r
     igual: (a, b) => comparar(a, b) === 0,
     maior: (a, b) => comparar(a, b) > 0,
     menor: (a, b) => comparar(a, b) < 0,
-    juntar: (a, b) => String(a) + String(b),
-    letra: (i, t) => String(t).charAt(Math.floor(num(i)) - 1),
-    tamanho: (t) => String(t).length,
+    juntar: (a, b) => (String(a) + String(b)).slice(0, MAX_LETRAS),
+    letra: (i, t) => letras(t)[Math.floor(num(i)) - 1] ?? '',
+    tamanho: (t) => letras(t).length,
     contem: (a, b) => String(a).toLowerCase().includes(String(b).toLowerCase()),
     resto(a, b) {
       const y = num(b);
@@ -657,7 +667,7 @@ export function criarMotor({ agora = () => performance.now(), aleatorio = Math.r
       return { ano: d.getFullYear(), mes: d.getMonth() + 1, dia: d.getDate(), dia_semana: d.getDay() + 1, hora: d.getHours(), minuto: d.getMinutes(), segundo: d.getSeconds() }[unidade] ?? 0;
     },
     diasDesde2000: () => (Date.now() - new Date(2000, 0, 1).getTime()) / 86400000,
-    juntarLista: (l) => (l.every((x) => String(x).length === 1) ? l.join('') : l.join(' ')),
+    juntarLista: (l) => (l.every((x) => letras(x).length === 1) ? l.join('') : l.join(' ')),
     item: (l, i) => l[indice(l, i)] ?? '',
     apagarItem(l, i) {
       if (i === 'tudo') l.length = 0;
@@ -746,7 +756,10 @@ export function criarMotor({ agora = () => performance.now(), aleatorio = Math.r
         let ativas = true;
         let rodou = false;
         while (ativas) {
-          for (let i = 0; i < threads.length; i++) {
+          // quem nasce nesta volta também roda nela, até um limite (um clone que
+          // cria o próximo e se apaga não pode prender o quadro aqui)
+          const fim = threads.length + MAX_CLONES;
+          for (let i = 0; i < threads.length && i < fim; i++) {
             if (threads[i].morta || threads[i].dormindo) continue;
           rodou = true;
           await avancar(threads[i]);
@@ -754,6 +767,8 @@ export function criarMotor({ agora = () => performance.now(), aleatorio = Math.r
           threads = threads.filter((t) => !t.morta);
           ativas = !redesenhar && ++voltas < 5000 && agora() - inicio < ORCAMENTO_MS && threads.some((t) => !t.dormindo);
         }
+        aparar(globais);
+        for (const a of todos()) aparar(a.vars);
         if (rodou) aoMudar();
       } finally {
         emPasso = false;

@@ -231,6 +231,8 @@ export const ui = {
   novaMensagem: 'Nome da mensagem',
   nomeDoBloco: 'Nome do bloco',
   nomeEmUso: 'Esse nome já está em uso.',
+  limite: 'Chegou ao limite.',
+  projetoGrande: 'O projeto passou de 100 MB e não daria para abrir depois. Apague sons ou imagens.',
   apagarConfirma: (n) => `Apagar "${n}"?`,
   ultimaFantasia: 'É preciso ter pelo menos uma.',
   arquivoInvalido: 'Não deu para abrir este arquivo: ',

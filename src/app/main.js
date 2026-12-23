@@ -353,7 +353,12 @@ async function mostrarProjetos() {
 
 async function salvarArquivo() {
   app.editor.guardar();
-  baixar(nomeDeArquivo(projeto.nome) + '.myvrellogic', await serializar(projeto), 'application/octet-stream');
+  try {
+    baixar(nomeDeArquivo(projeto.nome) + '.myvrellogic', await serializar(projeto), 'application/octet-stream');
+  } catch (e) {
+    if (!(e instanceof ErroProjeto)) throw e;
+    await avisar(t.projetoGrande);
+  }
 }
 
 async function abrirArquivo() {

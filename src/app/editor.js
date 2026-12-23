@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Uma área do Blockly que mostra os blocos do ator selecionado.
 import { Blockly, TEMA, caixaDeFerramentas, blocoDaPaleta, ligarMenus } from './blockly-setup.js';
-import { removerBlocosDaVariavel, renomearReferencias, nomeUnico, novoId, ErroProjeto } from '../core/project.js';
+import { removerBlocosDaVariavel, renomearReferencias, nomeUnico, novoId, ErroProjeto, LIMITES } from '../core/project.js';
 import { ui as t } from './i18n/pt-BR.js';
-import { perguntar, avisar, abrirJanela } from './dialogs.js';
+import { perguntar, avisar, abrirJanela, cheio } from './dialogs.js';
 import { el } from './dom.js';
 
 const todosOsAlvos = (p) => [p.palco, ...p.atores];
@@ -62,7 +62,10 @@ export function criarEditor(div, app) {
     const nome = (await perguntar(t.novaMensagem))?.trim().slice(0, 100);
     if (!nome || nome.startsWith('_')) return null;
     const p = app.projeto();
-    if (!p.mensagens.includes(nome)) p.mensagens.push(nome);
+    if (!p.mensagens.includes(nome)) {
+      if (cheio(p.mensagens, LIMITES.mensagens)) return null;
+      p.mensagens.push(nome);
+    }
     return nome;
   });
 
@@ -122,7 +125,9 @@ export function criarEditor(div, app) {
     if (nomesEmUso(p).has(nome)) return avisar(t.nomeEmUso);
     const v = { id: novoId(), nome, tipo, valor: tipo === 'lista' ? [] : 0, visivel: true };
     const local = radios?.querySelector('input[value=este]').checked;
-    (local ? alvo : p).variaveis.push(v);
+    const lista = (local ? alvo : p).variaveis;
+    if (cheio(lista, LIMITES.variaveis)) return;
+    lista.push(v);
     ws.getVariableMap().createVariable(nome, tipo === 'lista' ? 'lista' : '', v.id);
     ws.getToolbox().refreshSelection();
     app.mudou();

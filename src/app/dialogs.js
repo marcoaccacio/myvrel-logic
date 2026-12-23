@@ -49,3 +49,9 @@ export const confirmar = async (mensagem) =>
   !!(await abrirJanela(mensagem, null, [{ texto: t.cancelar }, { texto: t.ok, valor: true, principal: true }]));
 
 export const avisar = (mensagem) => abrirJanela(mensagem, null, [{ texto: t.ok, principal: true }]);
+// avisa e devolve true se não cabe mais um item
+export function cheio(lista, max) {
+  if (lista.length < max) return false;
+  avisar(t.limite);
+  return true;
+}

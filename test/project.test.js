@@ -148,3 +148,22 @@ test('aplicarEstado diz se algo mudou de verdade', () => {
   estado.atores[0].x = 5;
   assert.equal(aplicarEstado(p, estado), true);
 });
+
+// o que dá para digitar ou colar no editor não pode impedir o projeto de reabrir
+test('comentário e nome de bloco compridos reabrem; texto absurdo é cortado, não recusado', () => {
+  const nome = 'n'.repeat(300);
+  const p = validarProjeto(comBlocos(ws(
+    { type: 'procedures_defnoreturn', fields: { NAME: nome }, icons: { comment: { text: 'c'.repeat(20000) } } },
+    { type: 'procedures_callnoreturn', extraState: { name: nome } },
+    pilha(b('ev_bandeira'), b('apa_dizer', { inputs: { TEXTO: t('x'.repeat(150000)) } })),
+  )));
+  const [def, chamada, roteiro] = p.atores[0].blocos.blocks.blocks;
+  assert.equal(def.fields.NAME, nome);
+  assert.equal(chamada.extraState.name, nome);
+  assert.equal(def.icons.comment.text.length, 20000);
+  assert.equal(roteiro.next.block.inputs.TEXTO.shadow.fields.TEXT.length, 100000);
+});
+
+test('não gera um arquivo grande demais para ser aberto depois', async () => {
+  await assert.rejects(serializar(novoProjeto(), { max: 100 }), /grande/);
+});

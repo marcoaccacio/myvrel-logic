@@ -6,6 +6,9 @@ import { ATORES, CENARIOS, SONS } from './biblioteca.js';
 
 export const VERSAO = 1;
 export const MAX_ARQUIVO = 100 * 1024 * 1024;
+// quantos de cada um cabem num projeto; o editor para antes, senão o projeto não reabre
+export const LIMITES = { atores: 300, fantasias: 200, sons: 200, variaveis: 1000, mensagens: 500 };
+const MAX_TEXTO = 100000;
 
 export class ErroProjeto extends Error {}
 // getRandomValues existe mesmo fora de HTTPS (randomUUID não).
@@ -20,13 +23,15 @@ const AUDIO = /^data:audio\/[a-z0-9.+-]{1,30};base64,[A-Za-z0-9+/]*={0,2}$/;
 const objeto = (v, msg = 'arquivo inválido') => { exigir(v && typeof v === 'object' && !Array.isArray(v), msg); return v; };
 const vetor = (v, max) => { exigir(Array.isArray(v) && v.length <= max, 'arquivo inválido'); return v; };
 const texto = (v, max = 100) => { exigir(typeof v === 'string' && v.length <= max, 'texto inválido'); return v; };
+// o que foi digitado ou colado num bloco é cortado, nunca motivo para recusar o projeto
+const cortado = (v) => texto(typeof v === 'string' ? v.slice(0, MAX_TEXTO) : v, MAX_TEXTO);
 const numero = (v, min = -1e9, max = 1e9, padrao) => {
   if (v === undefined && padrao !== undefined) return padrao;
   exigir(typeof v === 'number' && Number.isFinite(v), 'número inválido');
   return Math.min(max, Math.max(min, v));
 };
 const escalar = (v) => {
-  if (typeof v === 'string') return texto(v, 100000);
+  if (typeof v === 'string') return cortado(v);
   if (typeof v === 'boolean') return v;
   return Number.isFinite(v) ? v : 0;
 };
@@ -35,7 +40,7 @@ const escalar = (v) => {
 function limparCampo(v) {
   if (v && typeof v === 'object') {
     const r = { id: texto(v.id, 200) };
-    if (v.name !== undefined) r.name = texto(v.name, 200);
+    if (v.name !== undefined) r.name = cortado(v.name);
     if (v.type !== undefined) r.type = texto(v.type, 20);
     return r;
   }
@@ -46,12 +51,12 @@ function limparExtra(tipo, extra) {
   objeto(extra);
   if (tipo === 'procedures_defnoreturn') {
     const r = {};
-    if (extra.params) r.params = vetor(extra.params, 50).map((p) => ({ name: texto(p.name, 200), id: texto(p.id, 200) }));
+    if (extra.params) r.params = vetor(extra.params, 50).map((p) => ({ name: cortado(p.name), id: texto(p.id, 200) }));
     if (extra.hasStatements === false) r.hasStatements = false;
     return r;
   }
   if (tipo === 'procedures_callnoreturn') {
-    return { name: texto(extra.name, 200), ...(extra.params && { params: vetor(extra.params, 50).map((p) => texto(p, 200)) }) };
+    return { name: cortado(extra.name), ...(extra.params && { params: vetor(extra.params, 50).map(cortado) }) };
   }
   return undefined;
 }
@@ -89,7 +94,7 @@ function limparWorkspace(ws, conta) {
       }
       if (o.icons?.comment) {
         const c = o.icons.comment;
-        d.icons = { comment: { text: texto(c.text ?? '', 10000), pinned: !!c.pinned, height: numero(c.height, 20, 2000, 80), width: numero(c.width, 20, 2000, 160) } };
+        d.icons = { comment: { text: cortado(c.text ?? ''), pinned: !!c.pinned, height: numero(c.height, 20, 2000, 80), width: numero(c.width, 20, 2000, 160) } };
       }
       if (o.inputs) {
         d.inputs = {};
@@ -105,14 +110,14 @@ function limparWorkspace(ws, conta) {
     }
   }
   if (ws.variables) {
-    saida.variables = vetor(ws.variables, 2000).map((v) => ({ name: texto(v.name, 200), id: texto(v.id, 200), ...(v.type !== undefined && { type: texto(v.type, 20) }) }));
+    saida.variables = vetor(ws.variables, 2000).map((v) => ({ name: cortado(v.name), id: texto(v.id, 200), ...(v.type !== undefined && { type: texto(v.type, 20) }) }));
   }
   return saida;
 }
 
 /* ---------- projeto ---------- */
 function limparVariaveis(lista = []) {
-  return vetor(lista, 1000).map((v) => {
+  return vetor(lista, LIMITES.variaveis).map((v) => {
     objeto(v);
     const tipo = v.tipo === 'lista' ? 'lista' : 'var';
     return {
@@ -144,13 +149,13 @@ function limparSom(s) {
 
 function limparAlvo(a, ehPalco, conta) {
   objeto(a);
-  const fantasias = unicos(vetor(a.fantasias, 200).map(limparFantasia), 'fantasia');
+  const fantasias = unicos(vetor(a.fantasias, LIMITES.fantasias).map(limparFantasia), 'fantasia');
   exigir(fantasias.length > 0, 'falta uma fantasia');
   const comum = {
     fantasia: Math.round(numero(a.fantasia, 0, fantasias.length - 1, 0)),
     volume: numero(a.volume, 0, 100, 100),
     fantasias,
-    sons: unicos(vetor(a.sons || [], 200).map(limparSom), 'som'),
+    sons: unicos(vetor(a.sons || [], LIMITES.sons).map(limparSom), 'som'),
     variaveis: limparVariaveis(a.variaveis),
     blocos: limparWorkspace(a.blocos, conta),
   };
@@ -179,10 +184,10 @@ export function validarProjeto(p) {
     formato: 'myvrellogic',
     versao: VERSAO,
     nome: texto(p.nome),
-    mensagens: vetor(p.mensagens || [], 500).map((m) => texto(m)),
+    mensagens: vetor(p.mensagens || [], LIMITES.mensagens).map((m) => texto(m)),
     variaveis: limparVariaveis(p.variaveis),
     palco: limparAlvo(p.palco, true, conta),
-    atores: unicos(vetor(p.atores, 300).map((a) => limparAlvo(a, false, conta)), 'ator'),
+    atores: unicos(vetor(p.atores, LIMITES.atores).map((a) => limparAlvo(a, false, conta)), 'ator'),
   };
 }
 
@@ -236,9 +241,13 @@ export function renomearReferencias(projeto, menus, antigo, novo, alvos = [proje
 }
 
 /* ---------- arquivo ---------- */
-export async function serializar(projeto) {
-  const fluxo = new Blob([JSON.stringify(projeto)]).stream().pipeThrough(new CompressionStream('gzip'));
-  return new Uint8Array(await new Response(fluxo).arrayBuffer());
+export async function serializar(projeto, { max = MAX_ARQUIVO } = {}) {
+  const json = new Blob([JSON.stringify(projeto)]);
+  const fluxo = json.stream().pipeThrough(new CompressionStream('gzip'));
+  const bytes = new Uint8Array(await new Response(fluxo).arrayBuffer());
+  // os mesmos limites de desserializar
+  exigir(bytes.length <= max && json.size <= max * 2, 'arquivo grande demais');
+  return bytes;
 }
 
 export async function desserializar(bytes, { maxBytes = MAX_ARQUIVO * 2 } = {}) {

@@ -674,6 +674,44 @@ caso('sem microfone: aviso claro e nenhum som novo', async (p) => {
   assert.equal((await gravado(p)).atores[0].sons.length, 1);
 });
 
+caso('no limite de itens, avisa em vez de criar um projeto que não reabre', async (p) => {
+  const projeto = demo();
+  const { LIMITES } = m.projeto;
+  const [base] = projeto.atores[0].fantasias;
+  projeto.atores[0].fantasias = Array.from({ length: LIMITES.fantasias }, (_, i) => ({ ...base, nome: `f${i}` }));
+  for (let i = 1; i < LIMITES.atores; i++) projeto.atores.push(m.projeto.novoAtor(`a${i}`, [{ ...base }]));
+  await abrirApp(p);
+  await importar(p, projeto);
+  const recusa = async (acao) => {
+    await acao();
+    await p.locator('dialog', { hasText: 'Chegou ao limite' }).waitFor({ timeout: 4000 });
+    await p.locator('dialog footer button').last().click();
+    await p.locator('dialog').waitFor({ state: 'detached' });
+  };
+  await recusa(() => p.locator('.ator.selecionado button[aria-label="Duplicar"]').click());
+  await recusa(() => botao(p, 'Adicionar ator').click());
+  await p.getByRole('tab', { name: 'Fantasias' }).click();
+  await recusa(() => p.locator('.midias button[aria-label="Duplicar"]').first().click());
+  await recusa(() => botao(p, 'Desenhar').click());
+  assert.equal(await p.locator('.ator .cartao').count(), LIMITES.atores);
+  assert.equal(await p.locator('.midias li').count(), LIMITES.fantasias);
+});
+
+caso('editar um som comprido não corta o que passa de um minuto', async (p) => {
+  const projeto = demo();
+  const { paraWav } = await import('../src/core/wav.js');
+  const longo = Float32Array.from({ length: 90 * 22050 }, (_, i) => Math.sin(i / 8) * 0.3);
+  projeto.atores[0].sons = [{ nome: 'musica', dados: 'data:audio/wav;base64,' + Buffer.from(paraWav(longo, 22050)).toString('base64') }];
+  await abrirSons(p, projeto);
+  await p.locator('.midias button[aria-label="Editar"]').click();
+  perto(await segundos(p), 90, 0.1);
+  await clicar(p, 'Mais alto');
+  perto(await segundos(p), 90, 0.1);
+  await pronto(p);
+  const depois = await salvoCom(p, (x) => x.atores[0].sons[0].dados !== projeto.atores[0].sons[0].dados);
+  perto(amostrasDoSom(depois.atores[0].sons[0].dados).length / 22050, 90, 0.1);
+});
+
 caso('editar um som: cortar o trecho marcado, efeitos, desfazer e ouvir', async (p) => {
   const projeto = demo();
   const original = projeto.atores[0].sons[0].dados;

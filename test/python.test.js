@@ -346,3 +346,50 @@ test('andar ou ir para o infinito (1 dividido por 0) para na borda, nos dois mot
   assert.deepEqual(estado.globais.log, [245, 50, -245, 185, 245, -185]);
   if (!semPython) await mesmoResultado(p, 20);
 });
+
+test('um emoji é uma letra só, no navegador e no Python', async () => {
+  const p = projeto({ variaveis: [vari('l', []), vari('log', [])], blocos: ws(bandeira(
+    guardar(op('op_tamanho', { TEXTO: t('a😀𠀀b') })),
+    guardar(op('op_letra', { N: n(2), TEXTO: t('a😀𠀀b') })),
+    guardar(op('op_letra', { N: n(3), TEXTO: t('a😀𠀀b') })),
+    b('lis_adicionar', { fields: { LISTA: { id: 'l' } }, inputs: { ITEM: t('😀') } }),
+    b('lis_adicionar', { fields: { LISTA: { id: 'l' } }, inputs: { ITEM: t('a') } }),
+    guardar(e(b('lis_valor', { fields: { LISTA: { id: 'l' } } }))),
+  )) });
+  const { estado } = await rodarJS(p, 5);
+  assert.deepEqual(estado.globais.log, [4, '😀', '𠀀', '😀a']);
+  if (!semPython) await mesmoResultado(p, 5);
+});
+
+test('lista e texto que crescem sem parar têm limite, nos dois motores', async () => {
+  const x = () => e(b('variables_get', { fields: { VAR: { id: 'x' } } }));
+  const p = projeto({ variaveis: [vari('l', Array(199990).fill(1)), vari('x', 'ab'), vari('log', [])], blocos: ws(bandeira(
+    repetir(25, b('var_def', { fields: { VAR: { id: 'x' } }, inputs: { VALOR: op('op_juntar', { A: x(), B: x() }) } })),
+    guardar(op('op_tamanho', { TEXTO: x() })),
+    repetir(50, b('lis_adicionar', { fields: { LISTA: { id: 'l' } }, inputs: { ITEM: n(1) } })),
+  )) });
+  const { estado } = await rodarJS(p, 40);
+  assert.deepEqual(estado.globais.log, [100000]);
+  assert.equal(estado.globais.l.length, 200000);
+  if (!semPython) await mesmoResultado(p, 40);
+});
+
+test('mensagens que se chamam e clones em cadeia dão o mesmo ritmo nos dois motores', { skip: semPython }, async () => {
+  const receber = (m, ...blocos) => pilha(b('ev_receber', { fields: { MSG: m } }), ...blocos);
+  const envia = (m, esperar) => b(esperar ? 'ev_transmitir_esperar' : 'ev_transmitir', { inputs: { MSG: menu('mensagem', m) } });
+  const k = () => e(b('variables_get', { fields: { VAR: { id: 'k' } } }));
+  // trava em 10000 para o teste terminar mesmo se o ritmo estiver errado
+  const volta = () => [b('mov_mover', { inputs: { PASSOS: n(1) } }), mudar('k', n(1)),
+    b('ct_se', { inputs: { COND: op('op_maior', { A: k(), B: n(10000) }), DO: e(b('ct_parar', { fields: { OP: 'tudo' } })) } })];
+  const clonar = () => b('ct_criar_clone', { inputs: { ALVO: menu('alvoClone', '_eu_') } });
+  for (const scripts of [
+    [bandeira(envia('a')), receber('a', ...volta(), envia('a'))],
+    [bandeira(envia('a')), receber('a', ...volta(), envia('a', true))],
+    [bandeira(envia('a')), receber('a', ...volta(), envia('b')), receber('b', envia('a'))],
+    [bandeira(clonar()), pilha(b('ct_como_clone'), ...volta(), clonar(), b('ct_apagar_clone'))],
+  ]) {
+    const p = projeto({ variaveis: [vari('k', 0)], blocos: ws(...scripts) });
+    p.mensagens = ['a', 'b'];
+    await mesmoResultado(p, 10);
+  }
+});

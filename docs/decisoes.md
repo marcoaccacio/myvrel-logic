@@ -25,3 +25,10 @@ Do Scratch, também não há: volume do microfone, os efeitos olho de peixe, red
 - O código gerado usa `async`/`await`; o motor é cooperativo, a 30 quadros por segundo.
 - O palco roda em um `iframe` isolado (`sandbox="allow-scripts"`, origem opaca), sem acesso à página, aos projetos salvos nem à rede.
 - Arquivos `.myvrellogic` são validados campo a campo antes de abrir.
+
+## Python
+
+- `src/core/python.js` gera `projeto.py`; `src/python/myvrel.py` é o motor, reescrito em Python com as mesmas contas do JavaScript.
+- `test/python.test.js` roda os mesmos blocos nos dois motores, com o mesmo relógio e os mesmos sorteios, e compara o resultado. Ao mudar um motor, mude o outro.
+- Usa o `pygame-ce` porque o `pygame` original não tinha pacote pronto para o Python 3.14 quando foi escolhido (dezembro de 2026). Testado em Python 3.9, 3.13 e 3.14 no Linux.
+- Repetição de cauda em bloco próprio vira `while`, porque o Python limita a recursão.

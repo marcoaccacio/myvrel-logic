@@ -3,15 +3,16 @@ import { criarEditor } from './editor.js';
 import { painelDeAtores, painelDeDados, painelDeMidia } from './panels.js';
 import { el, icone, botaoIcone, baixar, nomeDeArquivo } from './dom.js';
 import { abrirJanela, avisar, confirmar } from './dialogs.js';
-import { escolherArquivo } from './media.js';
+import { escolherArquivo, midiasParaPython } from './media.js';
 import * as armazem from './storage.js';
 import { ui as t } from './i18n/pt-BR.js';
 import { novoProjeto, validarProjeto, serializar, desserializar, aplicarEstado, nomeUnico, novoId, ErroProjeto, MAX_ARQUIVO } from '../core/project.js';
 import { gerarPrograma, gerarPilha } from '../core/codegen.js';
-import { recursos, exportarHTML, exportarZip } from '../core/exporter.js';
+import { recursos, exportarHTML, exportarZip, exportarPython } from '../core/exporter.js';
+import { gerarPython } from '../core/python.js';
 import { BLOCOS } from '../core/blocks.js';
 
-/* global __MOTOR__ */
+/* global __MOTOR__, __MOTOR_PY__ */
 const ULTIMO = 'myvrel-ultimo';
 
 let projeto;
@@ -372,23 +373,40 @@ async function abrirArquivo() {
 
 async function mostrarCodigo() {
   app.editor.guardar();
-  const codigo = gerarPrograma(projeto);
+  const codigos = { js: gerarPrograma(projeto), python: gerarPython(projeto) };
+  const texto = el('code', {}, codigos.js);
+  const pre = el('pre', { tabIndex: 0 }, texto);
   const copiar = { texto: t.copiar };
+  const botaoCopiar = () => document.querySelector('dialog footer button');
+  const linguagens = [['js', 'JavaScript'], ['python', 'Python']].map(([id, nome]) => el('button', {
+    type: 'button', role: 'tab', 'aria-selected': String(id === 'js'),
+    onclick: (e) => {
+      for (const b of linguagens) b.setAttribute('aria-selected', String(b === e.currentTarget));
+      texto.textContent = codigos[id];
+      pre.scrollTop = pre.scrollLeft = 0;
+      botaoCopiar().textContent = t.copiar;
+      for (const b of document.querySelectorAll('dialog footer [data-grupo]')) b.hidden = b.dataset.grupo !== id;
+    },
+  }, nome));
   copiar.fazer = async () => {
     try {
-      await navigator.clipboard.writeText(codigo);
+      await navigator.clipboard.writeText(texto.textContent);
     } catch {
       // sem HTTPS não há área de transferência: deixa o código selecionado
-      return getSelection().selectAllChildren(document.querySelector('dialog pre'));
+      return getSelection().selectAllChildren(pre);
     }
-    const botao = [...document.querySelectorAll('dialog footer button')].find((b) => b.textContent === t.copiar);
-    if (botao) botao.textContent = t.copiado;
+    botaoCopiar().textContent = t.copiado;
   };
   const nome = nomeDeArquivo(projeto.nome);
-  await abrirJanela(t.codigo, el('pre', { tabIndex: 0 }, el('code', {}, codigo)), [
+  const baixarPython = async () => {
+    const midias = await midiasParaPython(projeto);
+    baixar(nome + '-python.zip', exportarPython(projeto, __MOTOR_PY__, midias), 'application/zip');
+  };
+  await abrirJanela(t.codigo, [el('div', { className: 'abas', role: 'tablist' }, linguagens), pre], [
     copiar,
-    { texto: t.baixarJs, fazer: () => baixar(nome + '-javascript.zip', exportarZip(projeto, __MOTOR__), 'application/zip') },
-    { texto: t.baixarHtml, fazer: () => baixar(nome + '.html', exportarHTML(projeto, __MOTOR__), 'text/html') },
+    { texto: t.baixarJs, grupo: 'js', fazer: () => baixar(nome + '-javascript.zip', exportarZip(projeto, __MOTOR__), 'application/zip') },
+    { texto: t.baixarHtml, grupo: 'js', fazer: () => baixar(nome + '.html', exportarHTML(projeto, __MOTOR__), 'text/html') },
+    { texto: t.baixarPython, grupo: 'python', oculto: true, fazer: baixarPython },
   ], { larga: true });
 }
 

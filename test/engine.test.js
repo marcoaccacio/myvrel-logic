@@ -404,3 +404,16 @@ test('música: a nota dura as batidas no andamento escolhido e vai para o áudio
   assert.deepEqual(tocados, [['nota', 60, 1, 3], ['tambor', 2]]);
   assert.deepEqual(s.erros, []);
 });
+
+test('parâmetro com o mesmo nome de um bloco próprio não esconde o bloco', async () => {
+  const p = [{ name: 'somar', id: 'p1' }];
+  const s = rodar(projeto({ variaveis: [vari('v')], blocos: ws(
+    bandeira(b('procedures_callnoreturn', { extraState: { name: 'usar', params: ['somar'] }, inputs: { ARG0: n(5) } })),
+    b('procedures_defnoreturn', { fields: { NAME: 'usar' }, extraState: { params: p }, inputs: { STACK: e(chamar('somar')) } }),
+    definir('somar', false, mudar('v')),
+  ) }));
+  s.motor.iniciar();
+  await s.quadros(3);
+  assert.equal(s.motor.globais.v, 1);
+  assert.deepEqual(s.erros, []);
+});

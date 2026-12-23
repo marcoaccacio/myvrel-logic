@@ -354,6 +354,57 @@ caso('exportar JavaScript (zip), descompactar e rodar', async (p, contexto, novo
   await rodarExportado(await novo(), path.join(pasta, 'index.html'));
 });
 
+// Python com pygame para rodar a exportação (MYVREL_PYTHON aponta outro, p. ex. um venv).
+const PYTHON = process.env.MYVREL_PYTHON || 'python3';
+const temPygame = () => { try { execFileSync(PYTHON, ['-c', 'import pygame'], { stdio: 'ignore' }); return true; } catch { return false; } };
+const NA_TELA = `
+import os, sys, pygame
+sys.path.insert(0, sys.argv[1])
+import myvrel
+myvrel.rodar = lambda: None
+import projeto
+tela = myvrel.Tela(myvrel.motor, escala=1)
+relogio = [0]
+myvrel.motor.agora = lambda: relogio[0]
+erros = []
+myvrel.motor.ao_erro = lambda e: erros.append(repr(e))
+def quadros(n):
+    for _ in range(n):
+        relogio[0] += 33
+        tela.quadro()
+quadros(2)
+pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=tela.bandeira.center))
+quadros(60)
+pygame.image.save(tela.janela, sys.argv[2])
+a = myvrel.motor.ator('Robô')
+print(a.x, a.y, erros, a.fala and a.fala['texto'], sorted(os.listdir(os.path.join(sys.argv[1], 'recursos'))))
+`;
+
+caso('exportar Python (zip), descompactar e rodar na janela do pygame', async (p, contexto, novo) => {
+  await abrirApp(p);
+  const { b, n, t, e, pilha, menu } = m.apoio;
+  await importar(p, demo({ robo: [pilha(b('ev_bandeira'), b('som_tocar', { inputs: { SOM: menu('som', 'pop') } }), b('can_abaixar'),
+    b('ct_repetir', { inputs: { N: n(10), DO: e(mover(10)) } }), b('apa_dizer', { inputs: { TEXTO: t('cheguei') } }))] }));
+  await botao(p, 'Ver e exportar código').click();
+  await p.locator('dialog [role="tab"]', { hasText: 'Python' }).click();
+  assert.match(await p.locator('dialog pre').textContent(), /@\S+\.ao_clicar_bandeira\nasync def /);
+  const zip = await baixarDe(p, () => p.locator('dialog button', { hasText: 'Baixar Python' }).click());
+  const pasta = fs.mkdtempSync(path.join(TMP, 'py-'));
+  execFileSync('python3', ['-I', '-m', 'zipfile', '-e', zip, pasta]);
+  assert.deepEqual(fs.readdirSync(pasta).sort(), ['LEIA-ME.txt', 'myvrel.py', 'projeto.py', 'recursos', 'recursos.json']);
+  const recursos = fs.readdirSync(path.join(pasta, 'recursos')).sort();
+  assert.ok(recursos.some((f) => f.endsWith('.png')) && recursos.some((f) => f.endsWith('.wav')), 'faltam recursos: ' + recursos);
+  for (const f of recursos) {
+    const inicio = fs.readFileSync(path.join(pasta, 'recursos', f)).subarray(0, 4).toString('latin1');
+    assert.equal(inicio, f.endsWith('.png') ? '\x89PNG' : 'RIFF', f);
+  }
+  if (!temPygame()) return console.log('     (sem pygame: a janela não foi testada)');
+  const condutor = path.join(fs.mkdtempSync(path.join(TMP, 'cond-')), 'tela.py');
+  fs.writeFileSync(condutor, NA_TELA);
+  const saida = execFileSync(PYTHON, ['-B', condutor, pasta, path.join(TMP, 'pygame.png')], { encoding: 'utf8', timeout: 30000, env: { ...process.env, SDL_VIDEODRIVER: 'dummy', SDL_AUDIODRIVER: 'dummy', PYGAME_HIDE_SUPPORT_PROMPT: '1' } });
+  assert.match(saida, /^100(\.0)? 0(\.0)? \[\] cheguei /);
+});
+
 caso('o próprio app funciona aberto direto do arquivo (file://)', async (p) => {
   const erros = [];
   p.on('console', (c) => c.type() === 'error' && erros.push(c.text()));

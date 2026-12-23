@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import * as esbuild from 'esbuild';
 import { createHash } from 'node:crypto';
-import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 
 const comum = { bundle: true, minify: true, format: 'iife', target: ['es2022', 'safari16.4', 'firefox113', 'chrome100'], charset: 'utf8' };
 
@@ -17,7 +17,8 @@ const motor = saida.outputFiles[0].text.trim();
 if (/<\/script|<!--/i.test(motor)) throw new Error('o motor não pode conter </script nem <!--');
 
 // 2. editor
-await esbuild.build({ ...comum, entryPoints: ['src/app/main.js'], outfile: 'dist/app.js', define: { __MOTOR__: JSON.stringify(motor) }, legalComments: 'eof', logLevel: 'warning' });
+const motorPy = await readFile('src/python/myvrel.py', 'utf8'); // vai no ZIP "Baixar Python"
+await esbuild.build({ ...comum, entryPoints: ['src/app/main.js'], outfile: 'dist/app.js', define: { __MOTOR__: JSON.stringify(motor), __MOTOR_PY__: JSON.stringify(motorPy) }, legalComments: 'eof', logLevel: 'warning' });
 
 // 3. palco isolado: só roda os dois scripts abaixo (e o código do projeto)
 const scripts = [motor, 'Myvrel.modoEditor()'];

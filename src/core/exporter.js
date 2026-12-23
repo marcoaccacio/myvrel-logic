@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Projeto -> página HTML única, ou ZIP com o código JavaScript separado do motor.
+// Projeto -> página HTML única, ZIP com o JavaScript separado do motor, ou ZIP em Python.
 import { gerarPrograma } from './codegen.js';
+import { gerarPython } from './python.js';
 
 const escaparHtml = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const jsonParaScript = (v) => JSON.stringify(v).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
@@ -39,6 +40,51 @@ export function exportarZip(projeto, motor) {
   });
 }
 
+/* ---------- Python ---------- */
+const COMO_RODAR = `Para rodar este projeto:
+
+1. Instale o Python 3.9 ou mais novo (https://www.python.org).
+2. No terminal, dentro desta pasta:
+       python -m pip install pygame-ce
+       python projeto.py
+   (No Mac e no Linux, troque "python" por "python3".)
+3. Clique na bandeira verde.
+
+projeto.py  o seu programa
+myvrel.py   o motor do Myvrel Logic (licença AGPL-3.0)
+recursos/   imagens e sons
+`;
+
+// midias: endereço "data:" do projeto -> bytes já convertidos (PNG ou WAV).
+export function arquivosPython(projeto, motorPy, midias = new Map()) {
+  const arquivos = {};
+  const nomes = new Map();
+  const guardar = (dados, prefixo, extensao) => {
+    let nome = nomes.get(dados);
+    if (!nome) {
+      nome = `recursos/${prefixo}${nomes.size + 1}.${extensao}`;
+      nomes.set(dados, nome);
+      if (midias.has(dados)) arquivos[nome] = midias.get(dados);
+    }
+    return nome;
+  };
+  const alvo = ({ blocos, fantasias, sons, ...resto }) => ({
+    ...resto,
+    fantasias: fantasias.map(({ dados, ...f }) => ({ ...f, arquivo: guardar(dados, 'imagem', 'png') })),
+    sons: sons.map(({ dados, ...s }) => ({ ...s, arquivo: guardar(dados, 'som', 'wav') })),
+  });
+  const descricao = { nome: projeto.nome, variaveis: projeto.variaveis, palco: alvo(projeto.palco), atores: projeto.atores.map(alvo) };
+  return {
+    'projeto.py': gerarPython(projeto),
+    'myvrel.py': motorPy,
+    'recursos.json': JSON.stringify(descricao),
+    'LEIA-ME.txt': COMO_RODAR,
+    ...arquivos,
+  };
+}
+
+export const exportarPython = (projeto, motorPy, midias) => zip(arquivosPython(projeto, motorPy, midias));
+
 /* ---------- ZIP sem compressão ---------- */
 const TABELA = Array.from({ length: 256 }, (_, n) => {
   for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1;
@@ -62,7 +108,7 @@ function zip(arquivos) {
   };
   for (const [nome, conteudo] of Object.entries(arquivos)) {
     const n = enc.encode(nome);
-    const dados = enc.encode(conteudo);
+    const dados = typeof conteudo === 'string' ? enc.encode(conteudo) : conteudo;
     const crc = crc32(dados);
     // campos comuns aos dois cabeçalhos: versão, UTF-8, sem compressão, data fixa (1980-01-01)
     const comum = (v, p) => {

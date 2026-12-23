@@ -207,6 +207,7 @@ export const ui = {
   copiado: 'Copiado',
   baixarHtml: 'Baixar HTML',
   baixarJs: 'Baixar JavaScript',
+  baixarPython: 'Baixar Python',
   abrir: 'Abrir',
   criarVariavel: 'Criar variável',
   criarLista: 'Criar lista',

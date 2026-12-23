@@ -5,9 +5,9 @@ Programação com blocos, em português, no navegador. Sem servidor, sem conta e
 ## O que já faz
 
 - Palco, atores, fantasias, cenários e sons (da biblioteca ou enviados do aparelho)
-- Blocos de movimento, aparência, som, eventos, controle, sensores, operadores, variáveis, listas, blocos próprios e clones
+- Blocos de movimento, aparência, som, música, eventos, controle, sensores, operadores, caneta, variáveis, listas, blocos próprios (com "rodar sem atualizar a tela") e clones
 - Salvamento automático no navegador e arquivo `.myvrellogic` com o projeto inteiro
-- Ver o código em JavaScript e exportar como HTML (um arquivo só) ou JavaScript (`.zip`)
+- Ver o código em JavaScript ou Python e exportar como HTML (um arquivo só), JavaScript (`.zip`) ou Python (`.zip`, roda com `pygame-ce`)
 - Computador e tablet
 
 ## Rodar
@@ -30,6 +30,8 @@ Abra `http://localhost:8080`. O `npm run build` gera a pasta `dist/`, que funcio
 npm test
 ```
 
+Os testes da exportação para Python precisam do `python3`; os da janela também precisam do `pygame-ce` e são pulados sem ele. A variável `MYVREL_PYTHON` aponta outro Python (um venv, por exemplo).
+
 Os testes no navegador usam o Playwright, que não faz parte das dependências:
 
 ```bash
@@ -47,6 +49,7 @@ npm run e2e
 | `src/core` | tabela de blocos, gerador de código, formato do projeto, exportação |
 | `src/runtime` | motor e palco (vão junto em cada projeto exportado) |
 | `src/app` | editor |
+| `src/python` | motor em Python, que vai no `.zip` exportado |
 | `test` | testes |
 | `docs` | decisões do projeto |
 

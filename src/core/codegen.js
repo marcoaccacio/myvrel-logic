@@ -35,8 +35,8 @@ export function identificador(nome, usados) {
 
 const membro = (objeto, nome) => (ehIdentificador(nome) && nome !== '__proto__' ? `${objeto}.${nome}` : `${objeto}[${citar(nome)}]`);
 const indentar = (texto) => texto.split('\n').map((l) => (l ? '  ' + l : l)).join('\n');
-const comoNumero = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
-const textoNumerico = (s) => typeof s === 'string' && s !== '' && String(Number(s)) === s && Number.isFinite(Number(s));
+export const comoNumero = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+export const textoNumerico = (s) => typeof s === 'string' && s !== '' && String(Number(s)) === s && Number.isFinite(Number(s));
 
 class Contexto {
   constructor(projeto, ator) {
@@ -157,7 +157,7 @@ function comandos(ctx, bloco) {
   return linhas.join('\n');
 }
 
-function* todosOsBlocos(raiz) {
+export function* todosOsBlocos(raiz) {
   const fila = [raiz];
   while (fila.length) {
     const b = fila.pop();
@@ -170,22 +170,27 @@ function* todosOsBlocos(raiz) {
   }
 }
 
-const topos = (alvo) => alvo.blocos?.blocks?.blocks || [];
+export const topos = (alvo) => alvo.blocos?.blocks?.blocks || [];
 
 function prepararProcedimentos(ctx, alvo, usadosNoAlvo) {
   const defs = topos(alvo).filter((b) => b.type === 'procedures_defnoreturn');
   for (const d of defs) {
     const nome = String(d.fields?.NAME ?? '');
-    const usados = new Set();
-    ctx.procs.set(nome, {
-      nome, bloco: d, id: identificador(nome, usadosNoAlvo),
-      params: (d.extraState?.params || []).map((p) => ({ id: p.id, ident: identificador(p.name, usados) })),
-    });
+    ctx.procs.set(nome, { nome, bloco: d, id: identificador(nome, usadosNoAlvo), params: [] });
   }
-  // Um procedimento é recursivo se alcança a si mesmo pelas chamadas.
-  const chama = new Map([...ctx.procs.values()].map((p) => [p.nome,
-    new Set([...todosOsBlocos(p.bloco)].filter((b) => b.type === 'procedures_callnoreturn').map((b) => b.extraState?.name))]));
   for (const p of ctx.procs.values()) {
+    // um parâmetro não pode ter o nome de um bloco próprio: ele o esconderia
+    const usados = new Set([...ctx.procs.values()].map((x) => x.id));
+    p.params = (p.bloco.extraState?.params || []).map((x) => ({ id: x.id, ident: identificador(x.name, usados) }));
+  }
+  marcarRecursivos(ctx.procs);
+}
+
+// Um procedimento é recursivo se alcança a si mesmo pelas chamadas.
+export function marcarRecursivos(procs) {
+  const chama = new Map([...procs.values()].map((p) => [p.nome,
+    new Set([...todosOsBlocos(p.bloco)].filter((b) => b.type === 'procedures_callnoreturn').map((b) => b.extraState?.name))]));
+  for (const p of procs.values()) {
     const visto = new Set();
     const fila = [...chama.get(p.nome)];
     while (fila.length) {
@@ -215,7 +220,7 @@ function registro(ctx, variavelAlvo, chapeu, opcoes) {
   return `${variavelAlvo}.${metodo}(${args.filter((a) => a !== undefined).join(', ')});`;
 }
 
-const ehChapeu = (b) => BLOCOS.get(b.type)?.forma === 'chapeu';
+export const ehChapeu = (b) => BLOCOS.get(b.type)?.forma === 'chapeu';
 
 function prepararAlvo(projeto, alvo, ehPalco, usados, imports) {
   const ctx = new Contexto(projeto, alvo);

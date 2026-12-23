@@ -17,6 +17,8 @@ export function abrirJanela(titulo, conteudo, acoes = [], { larga = false, aoCri
       acoes.length ? el('footer', {}, acoes.map((a) => el('button', {
         type: a.principal ? 'submit' : 'button',
         className: a.principal ? 'principal' : '',
+        'data-grupo': a.grupo,
+        hidden: a.oculto,
         onclick: a.principal ? undefined : () => (a.fazer ? a.fazer() : fechar(a.valor ?? null)),
       }, a.texto))) : null);
     form.onsubmit = (e) => {

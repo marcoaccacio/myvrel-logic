@@ -57,4 +57,6 @@ npm run e2e
 
 ## Licença
 
-[AGPL-3.0-only](LICENSE). Usa o [Blockly](https://github.com/google/blockly) (Apache-2.0).
+[AGPL-3.0-only](LICENSE), com uma [exceção para projetos exportados](EXCECAO-EXPORTACAO.md): o que você cria e exporta pode ser distribuído sob a licença que quiser. Contribuições são aceitas sob a mesma licença e a mesma exceção.
+
+Usa o [Blockly](https://github.com/google/blockly) (Apache-2.0).

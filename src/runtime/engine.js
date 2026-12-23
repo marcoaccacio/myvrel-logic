@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// Exceção para projetos exportados: ver EXCECAO-EXPORTACAO.md
 // Motor do Myvrel Logic. Sem DOM: desenho e som são injetados, o mesmo motor
 // roda no palco do editor, nos projetos exportados e nos testes.
 import { INSTRUMENTOS, TAMBORES } from './sintese.js';

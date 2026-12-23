@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// Exceção para projetos exportados: ver EXCECAO-EXPORTACAO.md
 import { sintetizarNota, sintetizarTambor, TAXA } from './sintese.js';
 
 export function criarAudio() {

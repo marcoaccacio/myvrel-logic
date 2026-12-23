@@ -51,8 +51,11 @@ const COMO_RODAR = `Para rodar este projeto:
 3. Clique na bandeira verde.
 
 projeto.py  o seu programa
-myvrel.py   o motor do Myvrel Logic (licença AGPL-3.0)
+myvrel.py   o motor do Myvrel Logic
 recursos/   imagens e sons
+
+Seu projeto é seu: pode distribuí-lo sob a licença que quiser, com o motor junto.
+Termos: EXCECAO-EXPORTACAO.md em https://github.com/marcoaccacio/myvrel-logic
 `;
 
 // midias: endereço "data:" do projeto -> bytes já convertidos (PNG ou WAV).

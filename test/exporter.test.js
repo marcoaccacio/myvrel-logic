@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import zlib from 'node:zlib';
-import { exportarHTML, exportarZip } from '../src/core/exporter.js';
+import { readFileSync } from 'node:fs';
+import * as esbuild from 'esbuild';
+import { exportarHTML, exportarZip, arquivosPython } from '../src/core/exporter.js';
 import { novoProjeto } from '../src/core/project.js';
 import { b, t, pilha, ws } from './apoio.js';
 
@@ -55,4 +57,16 @@ test('ZIP traz página, motor, recursos e código separado', () => {
   assert.equal(arquivos['motor.js'], MOTOR);
   assert.match(arquivos['projeto.js'], /^\/\/ Gerado pelo Myvrel Logic/);
   assert.match(arquivos['index.html'], /<script src="motor.js"><\/script>\s*<script src="recursos.js"><\/script>\s*<script src="projeto.js"><\/script>/);
+});
+
+// o que vai dentro de um projeto exportado precisa estar coberto pela exceção de licença
+test('tudo que vai junto na exportação avisa da exceção de licença', async () => {
+  const { metafile } = await esbuild.build({ entryPoints: ['src/runtime/player.js'], bundle: true, write: false, metafile: true, logLevel: 'silent' });
+  const vaiJunto = [...Object.keys(metafile.inputs), 'src/python/myvrel.py', 'src/core/biblioteca.js'];
+  const excecao = readFileSync('EXCECAO-EXPORTACAO.md', 'utf8');
+  for (const arquivo of vaiJunto) {
+    assert.match(readFileSync(arquivo, 'utf8').split('\n').slice(0, 4).join('\n'), /EXCECAO-EXPORTACAO\.md/, arquivo);
+    assert.ok(excecao.includes(arquivo), `${arquivo} não está na lista da exceção`);
+  }
+  assert.match(arquivosPython(novoProjeto(), '')['LEIA-ME.txt'], /EXCECAO-EXPORTACAO\.md/);
 });

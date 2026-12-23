@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// Exceção para projetos exportados: ver EXCECAO-EXPORTACAO.md
 // Sons de instrumentos e tambores calculados na hora: nenhum arquivo de áudio.
 // O motor em Python faz exatamente as mesmas contas (python/myvrel.py).
 export const TAXA = 22050;

@@ -378,6 +378,7 @@ caso('exportar HTML e rodar o arquivo sozinho', async (p, contexto, novo) => {
   await importar(p, demo({ robo: [andarDez()] }));
   await botao(p, 'Ver e exportar código').click();
   const arquivo = await baixarDe(p, () => p.locator('dialog button', { hasText: 'Baixar HTML' }).click());
+  assert.match(fs.readFileSync(arquivo, 'utf8'), /exceção para projetos exportados/);
   await rodarExportado(await novo(), arquivo);
 });
 

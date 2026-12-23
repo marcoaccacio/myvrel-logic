@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
+# Exceção para projetos exportados: ver EXCECAO-EXPORTACAO.md
 # Código-fonte: https://github.com/marcoaccacio/myvrel-logic
 # Motor do Myvrel Logic em Python. Faz o mesmo que o motor em JavaScript:
 # mesmos blocos, mesmas contas, um quadro a cada 1/30 de segundo.

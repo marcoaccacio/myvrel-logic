@@ -11,7 +11,7 @@ await mkdir('dist', { recursive: true });
 // 1. motor: vai dentro do palco do editor e de cada projeto exportado
 const saida = await esbuild.build({
   ...comum, entryPoints: ['src/runtime/player.js'], write: false,
-  banner: { js: '/*! Motor do Myvrel Logic | AGPL-3.0-only | código-fonte: https://github.com/marcoaccacio/myvrel-logic */' },
+  banner: { js: '/*! Motor do Myvrel Logic | AGPL-3.0-only, com exceção para projetos exportados (EXCECAO-EXPORTACAO.md) | código-fonte: https://github.com/marcoaccacio/myvrel-logic */' },
 });
 const motor = saida.outputFiles[0].text.trim();
 if (/<\/script|<!--/i.test(motor)) throw new Error('o motor não pode conter </script nem <!--');
@@ -40,4 +40,5 @@ ${scripts.map((s) => `<script>${s}</script>`).join('\n')}
 for (const f of ['index.html', 'style.css', 'icone.svg']) await cp(`src/app/${f}`, `dist/${f}`);
 await cp('node_modules/blockly/media', 'dist/media', { recursive: true, filter: (f) => !f.endsWith('.mp3') });
 await cp('LICENSE', 'dist/LICENSE.txt');
+await cp('EXCECAO-EXPORTACAO.md', 'dist/EXCECAO-EXPORTACAO.md');
 await cp('node_modules/blockly/LICENSE', 'dist/LICENSE-blockly.txt');

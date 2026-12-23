@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// Exceção para projetos exportados: ver EXCECAO-EXPORTACAO.md
 // Palco: liga o motor à tela. Vira "motor.js" nos projetos exportados.
 import { criarMotor } from './engine.js';
 import { criarDesenho } from './render.js';

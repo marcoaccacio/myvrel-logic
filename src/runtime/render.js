@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// Exceção para projetos exportados: ver EXCECAO-EXPORTACAO.md
 // Desenho no canvas e colisões por pixel, na resolução do palco (480x360).
 import { caixa } from './engine.js';
 

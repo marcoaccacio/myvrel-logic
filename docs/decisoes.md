@@ -22,6 +22,7 @@ Do Scratch, também não há: volume do microfone, os efeitos olho de peixe, red
 
 - Blockly para o editor; motor e palco próprios, sem dependências.
 - Uma tabela (`src/core/blocks.js`) define cada bloco: aparência e código gerado.
+- Licença AGPL-3.0 com exceção para projetos exportados (`EXCECAO-EXPORTACAO.md`), para o que a pessoa cria não ficar preso à AGPL. O texto não passou por revisão de advogado. Arquivo novo que vá junto na exportação entra na lista da exceção (um teste cobra).
 - O código gerado usa `async`/`await`; o motor é cooperativo, a 30 quadros por segundo.
 - O palco roda em um `iframe` isolado (`sandbox="allow-scripts"`, origem opaca), sem acesso à página, aos projetos salvos nem à rede.
 - Arquivos `.myvrellogic` são validados campo a campo antes de abrir.

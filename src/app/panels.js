@@ -3,6 +3,8 @@
 import { el, botaoIcone, icone } from './dom.js';
 import { abrirJanela, avisar, confirmar } from './dialogs.js';
 import { escolherArquivo, fantasiaDeArquivo, somDeArquivo } from './media.js';
+import { editarDesenho } from './pintor.js';
+import { editarSom } from './editor-som.js';
 import { ui as t, menus } from './i18n/pt-BR.js';
 import { ATORES, CENARIOS, SONS } from '../core/biblioteca.js';
 import { novoAtor, nomeUnico, renomearReferencias, novoId } from '../core/project.js';
@@ -212,6 +214,22 @@ export function painelDeMidia(app, raiz) {
     mudou();
   }
 
+  // sem fantasia: desenho novo; com fantasia: muda a que está na posição i
+  async function desenharFantasia(i) {
+    const alvo = app.alvo();
+    const palco = ehPalco();
+    const antiga = i === undefined ? null : alvo.fantasias[i];
+    const nome = antiga?.nome || nomeUnico(palco ? t.cenario : t.fantasia, nomes(alvo.fantasias));
+    const nova = await editarDesenho({ fantasia: antiga, cenario: palco, nome });
+    if (!nova) return;
+    if (antiga) Object.assign(antiga, nova);
+    else {
+      alvo.fantasias.push(nova);
+      alvo.fantasia = alvo.fantasias.length - 1;
+    }
+    mudou();
+  }
+
   function fantasias() {
     const alvo = app.alvo();
     const lista = alvo.fantasias;
@@ -227,6 +245,7 @@ export function painelDeMidia(app, raiz) {
       return el('li', { className: i === alvo.fantasia ? 'selecionado' : '' },
         el('button', { type: 'button', className: 'previa', 'aria-label': f.nome, onclick: () => app.alterarAtor(alvo, { fantasia: i }) }, miniatura(f)),
         nome,
+        botaoIcone('lapis', t.editar, () => desenharFantasia(i)),
         i > 0 ? botaoIcone('cima', t.subir, () => trocar(i - 1)) : null,
         i < lista.length - 1 ? botaoIcone('baixo', t.descer, () => trocar(i + 1)) : null,
         botaoIcone('duplicar', t.duplicar, () => { adicionarItem(lista, { ...f }); mudou(); }),
@@ -237,7 +256,21 @@ export function painelDeMidia(app, raiz) {
           mudou();
         }));
     });
-    return [el('ul', { className: 'midias' }, itens), botaoIcone('novo', ehPalco() ? t.cenarios : t.fantasias, adicionarFantasia, 'mais')];
+    return [el('ul', { className: 'midias' }, itens), el('div', { className: 'novos' },
+      botaoIcone('novo', ehPalco() ? t.cenarios : t.fantasias, adicionarFantasia, 'mais'),
+      botaoIcone('pincel', t.desenhar, () => desenharFantasia(), 'mais'))];
+  }
+
+  // sem posição: som novo; com posição: muda o que está nela
+  async function mexerNoSom(i) {
+    const alvo = app.alvo();
+    const antigo = i === undefined ? null : alvo.sons[i];
+    const nome = antigo?.nome || nomeUnico(t.som, nomes(alvo.sons));
+    const novo = await editarSom({ som: antigo, nome });
+    if (!novo) return;
+    if (antigo) Object.assign(antigo, novo);
+    else alvo.sons.push(novo);
+    mudou();
   }
 
   function sons() {
@@ -248,9 +281,12 @@ export function painelDeMidia(app, raiz) {
       return el('li', {},
         botaoIcone('tocar', t.tocar, () => new Audio(s.dados).play().catch(() => avisar(t.midiaInvalida)), 'previa'),
         nome,
+        botaoIcone('lapis', t.editar, () => mexerNoSom(i)),
         botaoIcone('apagar', t.apagar, () => { alvo.sons.splice(i, 1); mudou(); }));
     });
-    return [el('ul', { className: 'midias' }, itens), botaoIcone('novo', t.sons, adicionarSom, 'mais')];
+    return [el('ul', { className: 'midias' }, itens), el('div', { className: 'novos' },
+      botaoIcone('novo', t.sons, adicionarSom, 'mais'),
+      botaoIcone('microfone', t.gravarSom, () => mexerNoSom(), 'mais'))];
   }
 
   return function desenhar(aba) {

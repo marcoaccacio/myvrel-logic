@@ -202,6 +202,19 @@ export const ui = {
   tocar: 'Ouvir',
   fechar: 'Fechar',
   ok: 'OK',
+  pronto: 'Pronto',
+  gravarSom: 'Gravar som',
+  som: 'som',
+  semMicrofone: 'Não deu para usar o microfone. Confira se ele está ligado e se o navegador tem permissão.',
+  desenhar: 'Desenhar',
+  cenario: 'cenário',
+  fantasia: 'fantasia',
+  editar: 'Editar',
+  cor: 'Cor',
+  outraCor: 'Outra cor',
+  espessura: 'Espessura',
+  preenchido: 'Preenchido',
+  texto: 'Texto',
   cancelar: 'Cancelar',
   copiar: 'Copiar',
   copiado: 'Copiado',
@@ -227,4 +240,17 @@ export const ui = {
   fazAlgo: 'faça algo',
   turbo: 'rápido',
   turboDica: 'Rodar sem atualizar a tela',
+};
+
+export const desenho = {
+  pincel: 'Pincel', borracha: 'Borracha', balde: 'Balde de tinta', linha: 'Linha', retangulo: 'Retângulo', elipse: 'Elipse',
+  texto: 'Texto', gotas: 'Conta-gotas', selecionar: 'Selecionar e mover', desfazer: 'Desfazer', refazer: 'Refazer',
+  virarH: 'Virar para o lado', virarV: 'Virar de cabeça para baixo', limpar: 'Apagar tudo',
+};
+
+export const som = {
+  onda: 'Onda do som: arraste para marcar um trecho', parar: 'Parar', gravar: 'Gravar', pararGravacao: 'Parar gravação',
+  desfazer: 'Desfazer', refazer: 'Refazer', cortar: 'Cortar', manter: 'Manter só o trecho',
+  alto: 'Mais alto', baixo: 'Mais baixo', rapido: 'Mais rápido', devagar: 'Mais devagar', inverter: 'Inverter',
+  surgir: 'Aparecer', sumir: 'Sumir', mudo: 'Silêncio', eco: 'Eco',
 };

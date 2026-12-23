@@ -4,7 +4,9 @@ Programação com blocos, em português, no navegador. Sem servidor, sem conta e
 
 ## O que já faz
 
-- Palco, atores, fantasias, cenários e sons (da biblioteca ou enviados do aparelho)
+- Palco, atores, fantasias, cenários e sons (da biblioteca original ou enviados do aparelho)
+- Editor de desenho (pincel, borracha, balde, formas, texto, seleção, espelhar, desfazer)
+- Editor de som com gravação pelo microfone (cortar, volume, velocidade, inverter, eco e outros)
 - Blocos de movimento, aparência, som, música, eventos, controle, sensores, operadores, caneta, variáveis, listas, blocos próprios (com "rodar sem atualizar a tela") e clones
 - Salvamento automático no navegador e arquivo `.myvrellogic` com o projeto inteiro
 - Ver o código em JavaScript ou Python e exportar como HTML (um arquivo só), JavaScript (`.zip`) ou Python (`.zip`, roda com `pygame-ce`)

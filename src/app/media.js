@@ -16,14 +16,14 @@ export function escolherArquivo(accept) {
   });
 }
 
-const comoDataUrl = (arquivo, tipo) => new Promise((ok, erro) => {
+export const comoDataUrl = (arquivo, tipo) => new Promise((ok, erro) => {
   const r = new FileReader();
   r.onload = () => ok(`data:${tipo};base64,${r.result.slice(r.result.indexOf(',') + 1)}`);
   r.onerror = () => erro(new Error(t.midiaInvalida));
   r.readAsDataURL(arquivo);
 });
 
-const carregarImagem = (src) => new Promise((ok, erro) => {
+export const carregarImagem = (src) => new Promise((ok, erro) => {
   const img = new Image();
   img.onload = () => ok(img);
   img.onerror = () => erro(new Error(t.midiaInvalida));
@@ -63,7 +63,20 @@ export async function somDeArquivo(arquivo) {
   return { nome: nomeSemExtensao(arquivo), dados: await comoDataUrl(arquivo, tipo) };
 }
 
-const bytesDe = (dataUrl) => Uint8Array.from(atob(dataUrl.slice(dataUrl.indexOf(',') + 1)), (c) => c.charCodeAt(0));
+export const TAXA = 22050;
+
+// Qualquer áudio que o navegador entenda -> amostras mono a 22050 Hz.
+export async function amostrasDe(buffer) {
+  const audio = await new OfflineAudioContext(1, 1, TAXA).decodeAudioData(buffer);
+  const mono = new Float32Array(audio.length);
+  for (let c = 0; c < audio.numberOfChannels; c++) {
+    const canal = audio.getChannelData(c);
+    for (let i = 0; i < mono.length; i++) mono[i] += canal[i] / audio.numberOfChannels;
+  }
+  return mono;
+}
+
+export const bytesDe = (dataUrl) => Uint8Array.from(atob(dataUrl.slice(dataUrl.indexOf(',') + 1)), (c) => c.charCodeAt(0));
 
 // Converte as imagens e os sons do projeto para o que o pygame lê: PNG e WAV.
 export async function midiasParaPython(projeto) {
@@ -92,13 +105,7 @@ export async function midiasParaPython(projeto) {
   }
   for (const dados of sons) {
     try {
-      const audio = await new OfflineAudioContext(1, 1, 22050).decodeAudioData(bytesDe(dados).buffer);
-      const mono = new Float32Array(audio.length);
-      for (let c = 0; c < audio.numberOfChannels; c++) {
-        const canal = audio.getChannelData(c);
-        for (let i = 0; i < mono.length; i++) mono[i] += canal[i] / audio.numberOfChannels;
-      }
-      midias.set(dados, paraWav(mono, 22050));
+      midias.set(dados, paraWav(await amostrasDe(bytesDe(dados).buffer), TAXA));
     } catch (e) {
       console.error(e);
     }

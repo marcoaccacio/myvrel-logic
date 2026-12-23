@@ -3,10 +3,10 @@ import { el, botaoIcone } from './dom.js';
 import { ui as t } from './i18n/pt-BR.js';
 
 // Janela modal. Resolve com o "valor" do botão clicado, ou null se fechada.
-export function abrirJanela(titulo, conteudo, acoes = [], { larga = false, aoCriar } = {}) {
+export function abrirJanela(titulo, conteudo, acoes = [], { larga = false, classe = '', aoCriar } = {}) {
   return new Promise((ok) => {
     let resultado = null;
-    const d = el('dialog', { className: larga ? 'janela larga' : 'janela' });
+    const d = el('dialog', { className: ['janela', larga && 'larga', classe].filter(Boolean).join(' ') });
     const fechar = (valor = null) => {
       resultado = valor;
       d.close();

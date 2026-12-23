@@ -25,6 +25,9 @@ Do Scratch, também não há: volume do microfone, os efeitos olho de peixe, red
 - O código gerado usa `async`/`await`; o motor é cooperativo, a 30 quadros por segundo.
 - O palco roda em um `iframe` isolado (`sandbox="allow-scripts"`, origem opaca), sem acesso à página, aos projetos salvos nem à rede.
 - Arquivos `.myvrellogic` são validados campo a campo antes de abrir.
+- O editor de desenho é só de pixels (não é vetorial): editar um desenho da biblioteca o transforma em PNG.
+- Os editores não têm "salvar": o que está na tela ao fechar é o que fica. Há desfazer e refazer.
+- Sons editados ou gravados viram WAV mono de 16 bits a 22050 Hz, com no máximo um minuto.
 
 ## Python
 

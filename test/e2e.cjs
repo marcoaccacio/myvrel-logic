@@ -117,7 +117,7 @@ caso('bloco avulso instantâneo repinta o palco, atualiza os dados e não trava 
   await p.waitForFunction(() => document.querySelector('#dados input[aria-label="x"]').value === '30', null, { timeout: 4000 });
   assert.notEqual(await foto(), antes, 'o palco não foi repintado');
   await botao(p, 'Adicionar ator').click();
-  await p.locator('dialog .cartao', { hasText: 'Bola' }).click();
+  await p.getByRole('button', { name: 'Bola', exact: true }).click();
   await esperarPalco(p, () => !!Myvrel.ator('Bola'));
 });
 
@@ -405,6 +405,306 @@ caso('exportar Python (zip), descompactar e rodar na janela do pygame', async (p
   assert.match(saida, /^100(\.0)? 0(\.0)? \[\] cheguei /);
 });
 
+/* ---------- editor de desenho ---------- */
+const VERDE_HEX = 'Cor #058E65';
+const CORAL_HEX = 'Cor #E36359';
+const usar = (p, rotulo) => p.locator(`dialog button[aria-label="${rotulo}"]`).click();
+const pronto = async (p) => {
+  await p.locator('dialog footer button', { hasText: 'Pronto' }).click();
+  await p.locator('dialog').waitFor({ state: 'detached' });
+};
+// ponto do desenho em unidades do palco a partir do centro (y para baixo)
+async function noPapel(p, x, y) {
+  const c = p.locator('dialog .papel canvas').last();
+  const r = await c.boundingBox();
+  const largura = await c.evaluate((e) => e.width / 2);
+  const k = r.width / largura;
+  return [r.x + r.width / 2 + x * k, r.y + r.height / 2 + y * k];
+}
+async function arrastar(p, de, ate) {
+  await p.mouse.move(...(await noPapel(p, ...de)));
+  await p.mouse.down();
+  await p.mouse.move(...(await noPapel(p, ...ate)), { steps: 6 });
+  await p.mouse.up();
+}
+const clicarPapel = async (p, x, y) => p.mouse.click(...(await noPapel(p, x, y)));
+// cor de um ponto da imagem salva, em unidades da fantasia a partir do centro dela
+const corDaFantasia = (p, f, x, y) => p.evaluate(async ({ f, x, y }) => {
+  const img = new Image();
+  img.src = f.dados;
+  await img.decode();
+  const c = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height });
+  const ctx = c.getContext('2d');
+  ctx.drawImage(img, 0, 0);
+  const k = img.width / f.w;
+  return [...ctx.getImageData(Math.floor((f.cx + x) * k), Math.floor((f.cy + y) * k), 1, 1).data];
+}, { f, x, y });
+// o projeto de demo() como está gravado no navegador
+const gravado = async (p) => (await guardados(p)).find((g) => g.projeto?.nome === 'Teste')?.projeto;
+async function salvoCom(p, condicao) {
+  for (let i = 0; i < 40; i++) {
+    const projeto = await gravado(p);
+    if (projeto && condicao(projeto)) return projeto;
+    await pausa(150);
+  }
+  throw new Error('o projeto não foi gravado como esperado: ' + JSON.stringify(await gravado(p), (k, v) => (k === 'dados' ? v.slice(0, 30) : k === 'blocos' ? undefined : v)).slice(0, 900));
+}
+const perto = (a, b, folga = 2) => assert.ok(Math.abs(a - b) <= folga, `${a} devia ser perto de ${b}`);
+
+caso('desenhar uma fantasia nova com retângulo e ela aparecer no palco', async (p) => {
+  await abrirApp(p);
+  await importar(p, demo());
+  await p.getByRole('tab', { name: 'Fantasias' }).click();
+  await botao(p, 'Desenhar').click();
+  await usar(p, 'Retângulo');
+  await usar(p, CORAL_HEX);
+  await arrastar(p, [-60, -40], [40, 30]);
+  await p.screenshot({ path: path.join(TMP, 'pintor.png') });
+  await pronto(p);
+  const projeto = await salvoCom(p, (x) => x.atores[0].fantasias.length === 3);
+  const f = projeto.atores[0].fantasias[2];
+  assert.match(f.dados, /^data:image\/png;base64,/);
+  assert.equal(projeto.atores[0].fantasia, 2);
+  perto(f.w, 100); perto(f.h, 70); perto(f.cx, 60); perto(f.cy, 40);
+  assert.deepEqual(await corDaFantasia(p, f, -10, -5), [227, 99, 89, 255]);
+  await esperarPalco(p, () => Myvrel.ator('Robô').numeroFantasia === 3);
+});
+
+caso('editar uma fantasia: balde pinta só a área, desfazer volta e sem mudança nada é regravado', async (p) => {
+  await abrirApp(p);
+  const projeto = demo();
+  const original = projeto.atores[0].fantasias[0].dados;
+  await importar(p, projeto);
+  await p.getByRole('tab', { name: 'Fantasias' }).click();
+  const editar = () => p.locator('.midias button[aria-label="Editar"]').first().click();
+  await editar();
+  await pronto(p);
+  await editar();
+  await usar(p, 'Pincel');
+  await arrastar(p, [-100, -100], [-60, -100]);
+  await usar(p, 'Desfazer');
+  await pronto(p);
+  await pausa(500);
+  assert.equal((await gravado(p)).atores[0].fantasias[0].dados, original, 'regravou sem mudança');
+  await editar();
+  await usar(p, 'Balde de tinta');
+  await usar(p, VERDE_HEX);
+  await clicarPapel(p, 0, 33); // corpo cinza do robô, abaixo da luz
+  await pronto(p);
+  const depois = await salvoCom(p, (x) => x.atores[0].fantasias[0].dados !== original);
+  const f = depois.atores[0].fantasias[0];
+  assert.deepEqual(await corDaFantasia(p, f, 0, 33), [5, 142, 101, 255]);
+  assert.equal((await corDaFantasia(p, f, -38, -45))[3], 0, 'pintou o fundo');
+  perto(f.cx, 40 - 4, 4); // o centro continua no mesmo lugar do desenho
+});
+
+caso('desenho vazio não vira fantasia; selecionar move, virar espelha e texto escreve', async (p) => {
+  await abrirApp(p);
+  await importar(p, demo());
+  await p.getByRole('tab', { name: 'Fantasias' }).click();
+  await botao(p, 'Desenhar').click();
+  await pronto(p);
+  await pausa(400);
+  assert.equal((await gravado(p)).atores[0].fantasias.length, 2);
+
+  await botao(p, 'Desenhar').click();
+  await usar(p, 'Retângulo');
+  await arrastar(p, [-90, -20], [-50, 20]);
+  await usar(p, 'Selecionar e mover');
+  await arrastar(p, [-110, -40], [-30, 40]); // marca
+  await arrastar(p, [-70, 0], [-70, 50]); // move 50 para baixo
+  await usar(p, 'Virar para o lado'); // vira só a seleção, no lugar
+  await usar(p, 'Selecionar e mover');
+  await usar(p, 'Virar para o lado'); // agora a tela toda: passa para a direita
+  await pronto(p);
+  let projeto = await salvoCom(p, (x) => x.atores[0].fantasias.length === 3);
+  let f = projeto.atores[0].fantasias[2];
+  perto(f.w, 40); perto(f.h, 40); perto(f.cx, -50); perto(f.cy, -30);
+
+  await botao(p, 'Desenhar').click();
+  await usar(p, 'Texto');
+  await clicarPapel(p, -30, 0);
+  await p.keyboard.type('Oi!');
+  await p.keyboard.press('Enter');
+  assert.equal(await p.locator('dialog').count(), 1, 'Enter fechou o editor');
+  await p.keyboard.press('Escape'); // fechar também guarda
+  await p.locator('dialog').waitFor({ state: 'detached' });
+  projeto = await salvoCom(p, (x) => x.atores[0].fantasias.length === 4);
+  f = projeto.atores[0].fantasias[3];
+  assert.ok(f.w > 10 && f.w < 80 && f.h > 5 && f.h < 30, JSON.stringify([f.w, f.h]));
+});
+
+caso('desenhar um cenário ocupa o palco inteiro', async (p) => {
+  await abrirApp(p);
+  await importar(p, demo());
+  await p.locator('.cartao.palco').click();
+  await p.getByRole('tab', { name: 'Cenários' }).click();
+  await botao(p, 'Desenhar').click();
+  await usar(p, 'Balde de tinta');
+  await usar(p, CORAL_HEX);
+  await clicarPapel(p, 0, 0);
+  await pronto(p);
+  const projeto = await salvoCom(p, (x) => x.palco.fantasias.length === 2);
+  const f = projeto.palco.fantasias[1];
+  assert.deepEqual([f.w, f.h, f.cx, f.cy], [480, 360, 240, 180]);
+  assert.deepEqual(await corDaFantasia(p, f, -239, -179), [227, 99, 89, 255]);
+});
+
+caso('editor de desenho cabe no tablet em pé e funciona com toque', async (p) => {
+  await abrirApp(p);
+  await p.getByRole('tab', { name: 'Fantasias' }).click();
+  await botao(p, 'Desenhar').click();
+  await p.screenshot({ path: path.join(TMP, 'pintor-tablet.png') });
+  const vp = p.viewportSize();
+  for (const el of await p.locator('dialog button, dialog input, dialog .papel').all()) {
+    const r = await el.boundingBox();
+    assert.ok(r && r.x >= 0 && r.y >= 0 && r.x + r.width <= vp.width + 1 && r.y + r.height <= vp.height + 1, 'fora da tela: ' + (await el.evaluate((e) => e.outerHTML.slice(0, 80))));
+  }
+  const c = p.locator('dialog .papel canvas').last();
+  const pintados = () => p.locator('dialog .papel canvas').first().evaluate((e) => e.getContext('2d').getImageData(0, 0, e.width, e.height).data.filter((v, i) => i % 4 === 3 && v).length);
+  assert.equal(await pintados(), 0);
+  const [x, y] = await noPapel(p, 0, 0);
+  const cdp = await p.context().newCDPSession(p);
+  const tocar = (type, pontos) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pontos });
+  await tocar('touchStart', [{ x, y }]);
+  for (let i = 1; i <= 5; i++) await tocar('touchMove', [{ x: x + i * 10, y: y + i * 6 }]);
+  await tocar('touchEnd', []);
+  assert.ok((await pintados()) > 300, 'o toque não desenhou: ' + (await c.evaluate((e) => e.width)));
+}, { viewport: { width: 768, height: 1024 }, hasTouch: true, isMobile: true });
+
+/* ---------- editor de som ---------- */
+const amostrasDoSom = (dados) => {
+  const b = Buffer.from(dados.slice(dados.indexOf(',') + 1), 'base64');
+  assert.equal(b.subarray(0, 4).toString('latin1'), 'RIFF');
+  return new Int16Array(b.buffer.slice(b.byteOffset + 44, b.byteOffset + b.length));
+};
+const segundos = async (p) => parseFloat(await p.locator('dialog .duracao').textContent());
+const abrirSons = async (p, projeto) => {
+  await abrirApp(p);
+  await importar(p, projeto);
+  await p.getByRole('tab', { name: 'Sons' }).click();
+};
+const clicar = (p, texto) => p.locator('dialog .som button', { hasText: new RegExp('^' + texto + '$') }).click();
+
+caso('gravar um som pelo microfone e usar no projeto', async (p) => {
+  await abrirSons(p, demo());
+  await botao(p, 'Gravar som').click();
+  await clicar(p, 'Gravar');
+  await p.locator('dialog button', { hasText: 'Parar gravação' }).waitFor();
+  await pausa(1200);
+  await clicar(p, 'Parar gravação');
+  await p.waitForFunction(() => parseFloat(document.querySelector('dialog .duracao').textContent) > 0.5);
+  await p.screenshot({ path: path.join(TMP, 'som.png') });
+  await pronto(p);
+  const projeto = await salvoCom(p, (x) => x.atores[0].sons.length === 2);
+  const s = projeto.atores[0].sons[1];
+  assert.match(s.dados, /^data:audio\/wav;base64,/);
+  const a = amostrasDoSom(s.dados);
+  assert.ok(a.length > 11000 && a.length < 22050 * 4, 'duração estranha: ' + a.length);
+  assert.ok(a.some((v) => Math.abs(v) > 1000), 'gravou silêncio');
+}, { mic: true, permissions: ['microphone'] });
+
+caso('fechar o editor gravando encerra o microfone e guarda o que foi gravado', async (p) => {
+  await p.addInitScript(() => {
+    const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    window.faixas = [];
+    navigator.mediaDevices.getUserMedia = async (o) => {
+      const fluxo = await original(o);
+      window.faixas.push(...fluxo.getTracks());
+      return fluxo;
+    };
+  });
+  await abrirSons(p, demo());
+  await botao(p, 'Gravar som').click();
+  await clicar(p, 'Gravar');
+  await p.locator('dialog button', { hasText: 'Parar gravação' }).waitFor();
+  await pausa(700);
+  await pronto(p);
+  await salvoCom(p, (x) => x.atores[0].sons.length === 2);
+  assert.deepEqual(await p.evaluate(() => window.faixas.map((f) => f.readyState)), ['ended']);
+}, { mic: true, permissions: ['microphone'] });
+
+caso('sem microfone: aviso claro e nenhum som novo', async (p) => {
+  await p.addInitScript(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('negado', 'NotAllowedError')); });
+  await abrirSons(p, demo());
+  await botao(p, 'Gravar som').click();
+  await clicar(p, 'Gravar');
+  await p.locator('dialog h2', { hasText: 'microfone' }).waitFor();
+  await p.locator('dialog footer button', { hasText: 'OK' }).click();
+  await pronto(p);
+  await pausa(400);
+  assert.equal((await gravado(p)).atores[0].sons.length, 1);
+});
+
+caso('editar um som: cortar o trecho marcado, efeitos, desfazer e ouvir', async (p) => {
+  const projeto = demo();
+  const original = projeto.atores[0].sons[0].dados;
+  await abrirSons(p, projeto);
+  const editar = () => p.locator('.midias button[aria-label="Editar"]').click();
+  await editar();
+  const inteiro = await segundos(p);
+  await clicar(p, 'Mais devagar');
+  assert.ok((await segundos(p)) > inteiro * 1.2);
+  await usar(p, 'Desfazer');
+  await pronto(p);
+  await pausa(500);
+  assert.equal((await gravado(p)).atores[0].sons[0].dados, original, 'regravou sem mudança');
+
+  await editar();
+  const r = await p.locator('dialog .onda').boundingBox();
+  await p.mouse.move(r.x + r.width / 2, r.y + 100);
+  await p.mouse.down();
+  await p.mouse.move(r.x + r.width + 50, r.y + 100, { steps: 5 });
+  await p.mouse.up();
+  await clicar(p, 'Cortar');
+  perto(await segundos(p), inteiro / 2, 0.02);
+  for (const efeito of ['Mais alto', 'Mais baixo', 'Mais rápido', 'Inverter', 'Aparecer', 'Sumir', 'Eco']) await clicar(p, efeito);
+  await usar(p, 'Ouvir');
+  await usar(p, 'Parar');
+  await usar(p, 'Desfazer');
+  await usar(p, 'Refazer');
+  await pronto(p);
+  const depois = await salvoCom(p, (x) => x.atores[0].sons[0].dados !== original);
+  assert.ok(amostrasDoSom(depois.atores[0].sons[0].dados).length > 100);
+  assert.equal(depois.atores[0].sons[0].nome, 'pop');
+});
+
+caso('toda a biblioteca aparece e decodifica no navegador', async (p) => {
+  await abrirApp(p);
+  const { ATORES, CENARIOS, SONS } = m.biblioteca;
+  const imagens = [...ATORES.flatMap((a) => a.fantasias().map((f) => [a.nome + ' ' + f.nome, f.dados])), ...CENARIOS.map((c) => c()).map((f) => [f.nome, f.dados])];
+  const ruins = await p.evaluate(async ({ imagens, sons }) => {
+    const ruins = [];
+    for (const [nome, dados] of imagens) {
+      const img = new Image();
+      img.src = dados;
+      await img.decode().catch(() => ruins.push(nome));
+    }
+    for (const [nome, dados] of sons) {
+      const bytes = Uint8Array.from(atob(dados.split(',')[1]), (c) => c.charCodeAt(0));
+      await new OfflineAudioContext(1, 1, 22050).decodeAudioData(bytes.buffer).catch(() => ruins.push(nome));
+    }
+    return ruins;
+  }, { imagens, sons: SONS.map((s) => [s.nome, s.criar().dados]) });
+  assert.deepEqual(ruins, []);
+  await botao(p, 'Adicionar ator').click();
+  await p.locator('dialog .cartao').first().waitFor();
+  await p.screenshot({ path: path.join(TMP, 'atores.png') });
+  await p.locator('dialog .corpo').evaluate((e) => { e.scrollTop = e.scrollHeight; });
+  await p.screenshot({ path: path.join(TMP, 'atores2.png') });
+  await p.locator('dialog .cartao', { hasText: 'Gato' }).click();
+  await esperarPalco(p, () => !!Myvrel.ator('Gato'));
+  await p.locator('.cartao.palco').click();
+  await p.getByRole('tab', { name: 'Cenários' }).click();
+  await botao(p, 'Cenários').click();
+  await p.locator('dialog .cartao', { hasText: 'labirinto' }).waitFor();
+  await p.screenshot({ path: path.join(TMP, 'cenarios.png') });
+  await p.locator('dialog .cartao', { hasText: 'labirinto' }).click();
+  await esperarPalco(p, () => Myvrel.palco.nomeFantasia === 'labirinto');
+  await pausa(300);
+  await p.screenshot({ path: path.join(TMP, 'labirinto.png') });
+}, { viewport: { width: 1366, height: 900 } });
+
 caso('o próprio app funciona aberto direto do arquivo (file://)', async (p) => {
   const erros = [];
   p.on('console', (c) => c.type() === 'error' && erros.push(c.text()));
@@ -589,6 +889,8 @@ caso('arrastar bloco e tocar na bandeira com o dedo', async (p, contexto) => {
     normal: await chromium.launch(),
     // política de som igual à de um navegador de verdade
     audio: await chromium.launch({ ignoreDefaultArgs: ['--autoplay-policy=no-user-gesture-required'], args: ['--autoplay-policy=document-user-activation-required'] }),
+    // microfone de mentira (um bipe), sem perguntar nada
+    mic: await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] }),
   };
   const filtro = process.argv[2];
   let falhas = 0;
@@ -596,11 +898,11 @@ caso('arrastar bloco e tocar na bandeira com o dedo', async (p, contexto) => {
   for (const c of casos) {
     if (filtro && !c.nome.includes(filtro)) continue;
     total++;
-    const { audio, ...opcoes } = c.opcoes || {};
+    const { audio, mic, ...opcoes } = c.opcoes || {};
     const contextos = [];
     const erros = [];
     const novo = async () => {
-      const ctx = await navegadores[audio ? 'audio' : 'normal'].newContext({ viewport: { width: 1366, height: 768 }, acceptDownloads: true, ...opcoes });
+      const ctx = await navegadores[audio ? 'audio' : mic ? 'mic' : 'normal'].newContext({ viewport: { width: 1366, height: 768 }, acceptDownloads: true, ...opcoes });
       if (audio) {
         await ctx.addInitScript(() => {
           const Original = window.AudioContext;

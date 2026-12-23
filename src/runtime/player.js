@@ -126,7 +126,7 @@ function iniciarPalco() {
       if (!toque || toque.alvo.ehPalco || !(modoEditor || toque.alvo.arrastavel)) return;
       if (!toque.arrastou && Math.hypot(p.x - toque.inicio.x, p.y - toque.inicio.y) < 4) return;
       toque.arrastou = true;
-      toque.alvo.irPara(p.x + toque.dx, p.y + toque.dy);
+      toque.alvo.arrastarPara(p.x + toque.dx, p.y + toque.dy);
       sujo = true;
       mudou = true;
     });
@@ -264,6 +264,7 @@ function iniciarPalco() {
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, 480, 360);
     desenho.desenhar(ctx, motor.palco);
+    desenho.desenharCaneta(ctx);
     const visiveis = motor.camadas().filter((a) => a.visivel);
     for (const a of visiveis) desenho.desenhar(ctx, a);
     for (const a of visiveis) if (a.fala) balao(ctx, a);
@@ -310,6 +311,7 @@ function iniciarPalco() {
   const carregarNoMotor = motor.carregar;
   motor.carregar = (dados, opcoes) => {
     carregarNoMotor(dados, opcoes);
+    desenho.precarregar(dados);
     if (dados.nome && !modoEditor) document.title = dados.nome;
     montar();
     sujo = true;
@@ -353,8 +355,8 @@ function iniciarPalco() {
       const a = nome === '_palco_' ? motor.palco : motor.ator(nome);
       if (!a) return;
       if (p.fantasia !== undefined) a.mudarFantasia(p.fantasia + 1);
-      if (p.x !== undefined) a.definirX(p.x);
-      if (p.y !== undefined) a.definirY(p.y);
+      if (p.x !== undefined) a.arrastarPara(p.x, a.y);
+      if (p.y !== undefined) a.arrastarPara(a.x, p.y);
       if (p.direcao !== undefined) a.apontar(p.direcao);
       if (p.tamanho !== undefined) a.definirTamanho(p.tamanho);
       if (p.visivel !== undefined) a[p.visivel ? 'aparecer' : 'esconder']();

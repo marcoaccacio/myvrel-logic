@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Motor do Myvrel Logic. Sem DOM: desenho e som são injetados, o mesmo motor
 // roda no palco do editor, nos projetos exportados e nos testes.
+import { INSTRUMENTOS, TAMBORES } from './sintese.js';
 
 const PARAR = Symbol('parar');
 const LARGURA = 480;
 const ALTURA = 360;
 const MAX_CLONES = 300;
 const ORCAMENTO_MS = 12; // tempo máximo de um quadro rodando laços sem desenhar
+// "sem atualizar a tela" ainda cede depois disto, para nunca travar o palco
+const TURBO_MS = 500;
+const TURBO_VOLTAS = 100000;
 
 /* ---------- valores, como no Scratch ---------- */
 function num(v) {
@@ -26,6 +30,27 @@ const arred = (x) => Math.round(x * 1e10) / 1e10;
 const quaseInteiro = (x) => (Math.abs(x - Math.round(x)) < 1e-9 ? Math.round(x) : x);
 const limitar = (x, min, max) => Math.min(max, Math.max(min, x));
 const normalizarDirecao = (d) => ((((d + 179) % 360) + 360) % 360) - 179;
+
+/* ---------- caneta: cor, saturação e brilho de 0 a 100 ---------- */
+const canetaNova = () => ({ abaixada: false, cor: 66.66, saturacao: 100, brilho: 100, transparencia: 0, tamanho: 1 });
+function hsvParaRgb(cor, saturacao, brilho) {
+  const h = (cor / 100) * 6;
+  const s = saturacao / 100;
+  const v = brilho / 100;
+  const f = h - Math.floor(h);
+  const p = v * (1 - s);
+  const q = v * (1 - f * s);
+  const t = v * (1 - (1 - f) * s);
+  return [[v, t, p], [q, v, p], [p, v, t], [p, q, v], [t, p, v], [v, p, q]][Math.floor(h) % 6].map((c) => Math.round(c * 255));
+}
+function hexParaHsv(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const max = Math.max(r, g, b);
+  const d = max - Math.min(r, g, b);
+  let h = 0;
+  if (d) h = max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return { cor: (h * 100) / 6, saturacao: max ? (d / max) * 100 : 0, brilho: max * 100 };
+}
 
 /* ---------- geometria ---------- */
 // Caixa do ator em coordenadas do palco (origem no centro, y para cima).
@@ -57,8 +82,11 @@ const desenhoSimples = {
   },
   tocandoCor: () => false,
   corTocandoCor: () => false,
+  riscar() {},
+  carimbar() {},
+  limparCaneta() {},
 };
-const audioMudo = { tocar: () => null, pararTodos() {}, atualizar() {} };
+const audioMudo = { tocar: () => null, pararTodos() {}, atualizar() {}, nota() {}, tambor() {} };
 
 export function criarMotor({ agora = () => performance.now(), aleatorio = Math.random, desenho = desenhoSimples, audio = audioMudo, aoErro = (e) => console.error(e), aoMudar = () => {} } = {}) {
   let palco;
@@ -71,6 +99,7 @@ export function criarMotor({ agora = () => performance.now(), aleatorio = Math.r
   let redesenhar = true;
   let inicioCronometro = 0;
   let resposta = '';
+  let andamento = 60;
   let perguntas = [];
   let monitores = new Set();
   const teclas = new Set();
@@ -86,9 +115,12 @@ export function criarMotor({ agora = () => performance.now(), aleatorio = Math.r
   };
 
   /* ---------- threads ---------- */
+  const jaPode = Promise.resolve();
   function quadro(dormir = false) {
     const t = atual;
     if (!t || t.morta) throw PARAR;
+    // sem atualizar a tela: só cede se for esperar algo ou se demorar demais
+    if (!dormir && t.turbo && ++t.voltas < TURBO_VOLTAS && agora() - t.desde < TURBO_MS) return jaPode;
     t.dormindo = dormir;
     return new Promise((ok) => {
       t.continuar = ok;
@@ -99,7 +131,7 @@ export function criarMotor({ agora = () => performance.now(), aleatorio = Math.r
   function iniciarThread(alvo, script, reiniciar) {
     const i = threads.findIndex((t) => !t.morta && t.alvo === alvo && t.script === script);
     if (i >= 0 && !reiniciar) return threads[i];
-    const nova = { alvo, script, morta: false, dormindo: false, continuar: null, cedeu: null };
+    const nova = { alvo, script, morta: false, dormindo: false, continuar: null, cedeu: null, turbo: 0, voltas: 0, desde: 0 };
     if (i >= 0) {
       threads[i].morta = true;
       // o script reiniciado mantém o lugar na fila
@@ -110,6 +142,8 @@ export function criarMotor({ agora = () => performance.now(), aleatorio = Math.r
 
   async function avancar(t) {
     atual = t;
+    t.voltas = 0;
+    t.desde = agora();
     await new Promise((ok) => {
       t.cedeu = ok;
       if (t.continuar) {
@@ -186,6 +220,8 @@ export function criarMotor({ agora = () => performance.now(), aleatorio = Math.r
       this.efeitos = { cor: 0, brilho: 0, fantasma: 0 };
       this.efeitosSom = { tom: 0, lado: 0 };
       this.fala = null;
+      this.caneta = canetaNova();
+      this.instrumento = 1;
       this.vars = Object.create(null);
       for (const v of dados.variaveis || []) this.vars[v.nome] = Array.isArray(v.valor) ? [...v.valor] : v.valor;
     }
@@ -217,6 +253,15 @@ export function criarMotor({ agora = () => performance.now(), aleatorio = Math.r
 
     /* fluxo */
     quadro() { return quadro(false); }
+    async semAtualizar(fn) {
+      const t = atual;
+      t.turbo++;
+      try {
+        await fn();
+      } finally {
+        t.turbo--;
+      }
+    }
     async esperar(segundos) {
       const fim = agora() + num(segundos) * 1000;
       redesenhar = true;
@@ -232,8 +277,10 @@ export function criarMotor({ agora = () => performance.now(), aleatorio = Math.r
     pararOutros() { matarAlvo(this, atual); }
 
     /* movimento */
-    irPara(x, y) {
+    irPara(x, y, semRisco = false) {
       if (this.ehPalco) return;
+      const x0 = this.px;
+      const y0 = this.py;
       this.px = num(x);
       this.py = num(y);
       const c = caixa(this);
@@ -244,8 +291,11 @@ export function criarMotor({ agora = () => performance.now(), aleatorio = Math.r
       else if (c.esq > lx) this.px += lx - c.esq;
       if (c.topo < -ly) this.py += -ly - c.topo;
       else if (c.base > ly) this.py += ly - c.base;
+      if (this.caneta.abaixada && !semRisco) desenho.riscar(x0, y0, this.px, this.py, this.corDaTinta(), this.caneta.tamanho);
       redesenhar = true;
     }
+    // arrastar com o dedo ou o mouse não risca
+    arrastarPara(x, y) { this.irPara(x, y, true); }
     mover(passos) {
       const a = (90 - this.direcao) * grau;
       this.irPara(this.px + num(passos) * arred(Math.cos(a)), this.py + num(passos) * arred(Math.sin(a)));
@@ -387,6 +437,40 @@ export function criarMotor({ agora = () => performance.now(), aleatorio = Math.r
       redesenhar = true;
     }
 
+    /* caneta */
+    corDaTinta() {
+      const c = this.caneta;
+      return `rgba(${hsvParaRgb(c.cor, c.saturacao, c.brilho).join(',')},${1 - c.transparencia / 100})`;
+    }
+    abaixarCaneta() {
+      if (this.ehPalco) return;
+      this.caneta.abaixada = true;
+      desenho.riscar(this.px, this.py, this.px, this.py, this.corDaTinta(), this.caneta.tamanho);
+      redesenhar = true;
+    }
+    levantarCaneta() { this.caneta.abaixada = false; }
+    corDaCaneta(hex) {
+      if (/^#[0-9a-f]{6}$/i.test(hex)) Object.assign(this.caneta, hexParaHsv(hex), { transparencia: 0 });
+    }
+    definirCaneta(prop, v) {
+      if (!['cor', 'saturacao', 'brilho', 'transparencia'].includes(prop)) return;
+      const x = num(v);
+      if (prop !== 'cor') this.caneta[prop] = limitar(x, 0, 100);
+      else if (Number.isFinite(x)) this.caneta.cor = x >= 0 && x < 100 ? x : ((x % 100) + 100) % 100;
+    }
+    mudarCaneta(prop, v) { this.definirCaneta(prop, this.caneta[prop] + num(v)); }
+    definirTamanhoCaneta(v) { this.caneta.tamanho = limitar(num(v), 1, 1200); }
+    mudarTamanhoCaneta(d) { this.definirTamanhoCaneta(this.caneta.tamanho + num(d)); }
+    carimbar() {
+      if (this.ehPalco) return;
+      desenho.carimbar(this);
+      redesenhar = true;
+    }
+    apagarCaneta() {
+      desenho.limparCaneta();
+      redesenhar = true;
+    }
+
     /* som */
     acharSom(qual) {
       const porNome = this.sons.find((s) => s.nome === qual);
@@ -404,6 +488,19 @@ export function criarMotor({ agora = () => performance.now(), aleatorio = Math.r
       while (tocando && !tocando.fim) await quadro(true);
     }
     pararSons() { audio.pararTodos(); }
+
+    /* música */
+    definirInstrumento(v) { this.instrumento = darVolta(v, INSTRUMENTOS); }
+    async tocarNota(nota, batidas) {
+      const segundos = duracaoDe(batidas);
+      if (segundos > 0) audio.nota(this, limitar(num(nota), 0, 130), segundos, this.instrumento);
+      await this.esperar(segundos);
+    }
+    async tocarTambor(qual, batidas) {
+      audio.tambor(this, darVolta(qual, TAMBORES));
+      await this.esperar(duracaoDe(batidas));
+    }
+    async pausar(batidas) { await this.esperar(duracaoDe(batidas)); }
     definirVolume(v) { this.volume = limitar(num(v), 0, 100); audio.atualizar(this); }
     mudarVolume(d) { this.definirVolume(this.volume + num(d)); }
     definirEfeitoSom(nome, v) {
@@ -429,6 +526,7 @@ export function criarMotor({ agora = () => performance.now(), aleatorio = Math.r
         ehClone: true,
         efeitos: { ...origem.efeitos },
         efeitosSom: { ...origem.efeitosSom },
+        caneta: { ...origem.caneta },
         fala: null,
         vars: Object.create(null),
       });
@@ -478,6 +576,13 @@ export function criarMotor({ agora = () => performance.now(), aleatorio = Math.r
     esconderVariavel(nome) { monitores.delete(this.chaveDaVariavel(nome)); redesenhar = true; }
   }
 
+  // instrumentos e tambores são numerados a partir de 1 e dão a volta
+  const darVolta = (v, total) => {
+    const i = Math.round(num(v));
+    return Number.isFinite(i) ? ((((i - 1) % total) + total) % total) + 1 : 1;
+  };
+  const duracaoDe = (batidas) => (limitar(num(batidas), 0, 100) * 60) / andamento;
+
   const objetoChamado = (nome) => (nome === '_palco_' ? palco : originais.find((o) => o.nome === nome));
 
   /* ---------- listas ---------- */
@@ -518,6 +623,9 @@ export function criarMotor({ agora = () => performance.now(), aleatorio = Math.r
     mouseY: () => Math.round(mouse.y),
     cronometro: () => (agora() - inicioCronometro) / 1000,
     zerarCronometro() { inicioCronometro = agora(); },
+    andamento: () => andamento,
+    definirAndamento(v) { andamento = limitar(num(v), 20, 500); },
+    mudarAndamento(d) { this.definirAndamento(andamento + num(d)); },
     de(prop, objeto) {
       const a = objetoChamado(objeto);
       const props = { x: 'x', y: 'y', direcao: 'direcao', numero_fantasia: 'numeroFantasia', nome_fantasia: 'nomeFantasia', numero_cenario: 'numeroFantasia', nome_cenario: 'nomeFantasia', tamanho: 'tamanho', volume: 'volume' };
@@ -570,7 +678,9 @@ export function criarMotor({ agora = () => performance.now(), aleatorio = Math.r
       perguntas = [];
       if (!antes) {
         audio.pararTodos();
+        desenho.limparCaneta();
         resposta = '';
+        andamento = 60;
         inicioCronometro = agora();
       }
       palco = new Alvo(dados.palco, true);
@@ -586,7 +696,7 @@ export function criarMotor({ agora = () => performance.now(), aleatorio = Math.r
       if (antes) {
         for (const a of [palco, ...originais]) {
           const v = antes.alvos.get(a.nome);
-          if (v) Object.assign(a, { efeitos: v.efeitos, efeitosSom: v.efeitosSom, fala: antes.perguntando.has(a.nome) ? null : v.fala });
+          if (v) Object.assign(a, { efeitos: v.efeitos, efeitosSom: v.efeitosSom, caneta: v.caneta, instrumento: v.instrumento, fala: antes.perguntando.has(a.nome) ? null : v.fala });
         }
         const lugar = (a) => (antes.ordem.indexOf(a.nome) + 1 || Infinity);
         camadas.sort((a, b) => lugar(a) - lugar(b));

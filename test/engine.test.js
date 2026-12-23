@@ -4,10 +4,10 @@ import { gerarPrograma, gerarPilha } from '../src/core/codegen.js';
 import { criarMotor } from '../src/runtime/engine.js';
 import { b, n, t, e, pilha, ws, projeto, menu } from './apoio.js';
 
-function rodar(p) {
+function rodar(p, extra = {}) {
   const relogio = { ms: 0 };
   const erros = [];
-  const motor = criarMotor({ agora: () => relogio.ms, aoErro: (x) => erros.push(x) });
+  const motor = criarMotor({ agora: () => relogio.ms, aoErro: (x) => erros.push(x), ...extra });
   motor.carregar(p);
   new Function('Myvrel', gerarPrograma(p))(motor);
   const quadros = async (quantos = 1, ms = 33) => {
@@ -254,5 +254,153 @@ test('mude o cenário e espere só continua quando os scripts do cenário termin
   assert.equal(s.motor.globais.visto, 0);
   await s.quadros(10);
   assert.equal(s.motor.globais.visto, 5);
+  assert.deepEqual(s.erros, []);
+});
+
+test('repita conta as voltas uma vez só, mesmo que a variável mude dentro', async () => {
+  const s = rodar(projeto({ variaveis: [vari('vezes', 3), vari('v')], blocos: ws(bandeira(
+    b('ct_repetir', { inputs: { N: V('vezes'), DO: e(pilha(mudar('vezes'), mudar('v'))) } }))) }));
+  s.motor.iniciar();
+  await s.quadros(20);
+  assert.equal(s.motor.globais.v, 3);
+  assert.deepEqual(s.motor.rodando(), []);
+});
+
+test('repita arredonda como o Scratch', async () => {
+  const s = rodar(projeto({ variaveis: [vari('v')], blocos: ws(bandeira(repetir(2.4, mudar('v')), repetir(2.5, mudar('v', 10)))) }));
+  s.motor.iniciar();
+  await s.quadros(5);
+  assert.equal(s.motor.globais.v, 32);
+});
+
+const definir = (nome, turbo, ...corpo) => b('procedures_defnoreturn', { fields: { NAME: nome, ...(turbo && { TURBO: true }) }, inputs: { STACK: e(pilha(...corpo)) } });
+const chamar = (nome) => b('procedures_callnoreturn', { extraState: { name: nome } });
+
+test('bloco próprio "sem atualizar a tela" roda o laço inteiro num quadro, inclusive os blocos que chama', async () => {
+  const s = rodar(projeto({ variaveis: [vari('v')], blocos: ws(
+    bandeira(chamar('rapido'), mudar('v', 1000)),
+    definir('rapido', true, repetir(50, mover(1), chamar('lento'))),
+    definir('lento', false, repetir(2, mudar('v'), mover(1))),
+  ) }));
+  s.motor.iniciar();
+  await s.quadros(1);
+  assert.equal(s.motor.globais.v, 1100);
+  assert.deepEqual(s.erros, []);
+});
+
+test('"sem atualizar a tela" ainda espera quando há um bloco de espera', async () => {
+  const s = rodar(projeto({ variaveis: [vari('v')], blocos: ws(
+    bandeira(chamar('pausa')),
+    definir('pausa', true, b('ct_esperar', { inputs: { SEGS: n(1) } }), mudar('v')),
+  ) }));
+  s.motor.iniciar();
+  await s.quadros(5, 100);
+  assert.equal(s.motor.globais.v, 0);
+  await s.quadros(10, 100);
+  assert.equal(s.motor.globais.v, 1);
+});
+
+test('laço infinito "sem atualizar a tela" não trava o palco e pode ser parado', async () => {
+  const s = rodar(projeto({ variaveis: [vari('v')], blocos: ws(
+    bandeira(chamar('trava')),
+    definir('trava', true, sempre(mudar('v'), mover(1))),
+  ) }));
+  s.motor.iniciar();
+  await s.quadros(2);
+  assert.ok(s.motor.globais.v > 1000);
+  s.motor.parar();
+  const parado = s.motor.globais.v;
+  await s.quadros(2);
+  assert.equal(s.motor.globais.v, parado);
+  assert.deepEqual(s.erros, []);
+});
+
+// Desenho que só anota o que o motor mandou riscar.
+function papel() {
+  const riscos = [];
+  return {
+    riscos,
+    tocando: () => false, tocandoPonto: () => false, tocandoCor: () => false, corTocandoCor: () => false,
+    riscar: (x0, y0, x1, y1, cor, tamanho) => riscos.push([x0, y0, x1, y1, cor, tamanho]),
+    carimbar: (a) => riscos.push(['carimbo', a.nome]),
+    limparCaneta: () => riscos.push(['limpar']),
+  };
+}
+
+test('caneta: risca só enquanto está abaixada, na cor e tamanho escolhidos', async () => {
+  const desenho = papel();
+  const s = rodar(projeto({ blocos: ws(bandeira(mover(10),
+    b('can_cor', { fields: { COR: '#ff0000' } }), b('can_def_tamanho', { inputs: { T: n(5) } }),
+    b('can_abaixar'), mover(10), b('can_levantar'), mover(10))) }), { desenho });
+  desenho.riscos.length = 0;
+  s.motor.iniciar();
+  await s.quadros(10);
+  assert.deepEqual(desenho.riscos, [
+    [10, 0, 10, 0, 'rgba(255,0,0,1)', 5],
+    [10, 0, 20, 0, 'rgba(255,0,0,1)', 5],
+  ]);
+  assert.deepEqual(s.erros, []);
+});
+
+test('caneta: cor dá a volta, os outros valores têm limite', async () => {
+  const s = rodar(projeto(), { desenho: papel() });
+  const a = s.ator();
+  assert.equal(a.corDaTinta(), 'rgba(0,0,255,1)'); // azul é o padrão, como no Scratch
+  a.definirCaneta('cor', 0);
+  assert.equal(a.corDaTinta(), 'rgba(255,0,0,1)');
+  a.mudarCaneta('cor', 100);
+  assert.equal(a.corDaTinta(), 'rgba(255,0,0,1)');
+  a.definirCaneta('transparencia', 500);
+  assert.equal(a.corDaTinta(), 'rgba(255,0,0,0)');
+  a.definirCaneta('transparencia', 0);
+  a.definirCaneta('brilho', -5);
+  assert.equal(a.corDaTinta(), 'rgba(0,0,0,1)');
+  a.definirTamanhoCaneta(-3);
+  assert.equal(a.caneta.tamanho, 1);
+  a.mudarTamanhoCaneta(1e9);
+  assert.equal(a.caneta.tamanho, 1200);
+});
+
+test('caneta: carimbar, apagar tudo, clones herdam, arrastar não risca e projeto novo começa limpo', async () => {
+  const desenho = papel();
+  const p = projeto({ blocos: ws(bandeira(b('can_abaixar'), b('can_carimbar'), b('can_apagar'),
+    b('ct_criar_clone', { inputs: { ALVO: menu('alvoClone', '_eu_') } }))) });
+  const s = rodar(p, { desenho });
+  assert.deepEqual(desenho.riscos, [['limpar']]);
+  desenho.riscos.length = 0;
+  s.motor.iniciar();
+  await s.quadros(10);
+  assert.deepEqual(desenho.riscos.map((r) => (typeof r[0] === 'string' ? r[0] : 'risco')), ['risco', 'carimbo', 'limpar']);
+  assert.equal(s.motor.camadas().find((c) => c.ehClone).caneta.abaixada, true);
+  desenho.riscos.length = 0;
+  s.ator().arrastarPara(50, 50);
+  assert.equal(s.ator().x, 50);
+  assert.deepEqual(desenho.riscos, []);
+  s.motor.parar();
+  s.motor.carregar(p, { manter: true });
+  assert.deepEqual(desenho.riscos, []);
+});
+
+test('música: a nota dura as batidas no andamento escolhido e vai para o áudio', async () => {
+  const tocados = [];
+  const audio = { tocar: () => null, pararTodos() {}, atualizar() {}, nota: (a, midi, segundos, inst) => tocados.push(['nota', midi, segundos, inst]), tambor: (a, qual) => tocados.push(['tambor', qual]) };
+  const s = rodar(projeto({ variaveis: [vari('v')], blocos: ws(bandeira(
+    b('mus_def_andamento', { inputs: { BPM: n(120) } }),
+    b('mus_instrumento', { inputs: { INSTRUMENTO: menu('instrumento', '3') } }),
+    b('mus_nota', { inputs: { NOTA: n(60), BATIDAS: n(2) } }),
+    mudar('v'),
+    b('mus_tambor', { inputs: { TAMBOR: menu('tambor', '10'), BATIDAS: n(0) } }),
+    b('mus_pausa', { inputs: { BATIDAS: n(1) } }),
+    mudar('v'),
+  )) }), { audio });
+  s.motor.iniciar();
+  await s.quadros(9, 100);
+  assert.equal(s.motor.globais.v, 0);
+  await s.quadros(3, 100);
+  assert.equal(s.motor.globais.v, 1);
+  await s.quadros(10, 100);
+  assert.equal(s.motor.globais.v, 2);
+  // tambor 10 dá a volta: são 8
+  assert.deepEqual(tocados, [['nota', 60, 1, 3], ['tambor', 2]]);
   assert.deepEqual(s.erros, []);
 });

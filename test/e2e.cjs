@@ -429,6 +429,64 @@ caso('som toca ao clicar num bloco, sem ter clicado no palco', async (p) => {
   await esperarPalco(p, () => window.audios?.[0]?.state === 'running');
 }, { audio: true });
 
+/* ---------- caneta, música, bloco rápido ---------- */
+// cor do palco no ponto (x, y), em coordenadas do Scratch
+const corEm = (p, x, y) => noPalco(p, ([px, py]) => {
+  const c = document.querySelector('canvas');
+  const k = c.width / 480;
+  return [...c.getContext('2d').getImageData(Math.round((240 + px) * k), Math.round((180 - py) * k), 1, 1).data].slice(0, 3).join();
+}, [x, y]);
+
+caso('a caneta risca o palco, é vista pelo sensor de cor e pode ser apagada', async (p) => {
+  await abrirApp(p);
+  const { b, n, e, pilha } = m.apoio;
+  const riscar = pilha(b('ev_bandeira'),
+    b('can_cor', { fields: { COR: '#ff0000' } }), b('can_def_tamanho', { inputs: { T: n(12) } }),
+    b('mov_ir_xy', { inputs: { X: n(-150), Y: n(-100) } }), b('can_abaixar'),
+    b('mov_ir_xy', { inputs: { X: n(150), Y: n(-100) } }), b('can_levantar'),
+    b('mov_ir_xy', { inputs: { X: n(0), Y: n(-100) } }),
+    b('ct_se', { inputs: { COND: e(b('se_tocando_cor', { fields: { COR: '#ff0000' } })), DO: e(b('apa_dizer', { inputs: { TEXTO: m.apoio.t('vermelho') } })) } }));
+  const apagar = b('can_apagar');
+  await importar(p, demo({ robo: [riscar, apagar] }));
+  await bandeira(p);
+  await esperarPalco(p, () => Myvrel.ator('Robô').fala?.texto === 'vermelho');
+  await pausa(200);
+  assert.equal(await corEm(p, -120, -100), '255,0,0');
+  await clicarBloco(p, apagar.id);
+  await pausa(300);
+  assert.equal(await corEm(p, -120, -100), '255,255,255');
+});
+
+caso('nota, tambor e andamento tocam sem erro e o script continua', async (p) => {
+  await abrirApp(p);
+  const { b, n, pilha, menu } = m.apoio;
+  const tocar = pilha(
+    b('mus_def_andamento', { inputs: { BPM: n(240) } }),
+    b('mus_instrumento', { inputs: { INSTRUMENTO: menu('instrumento', '6') } }),
+    b('mus_nota', { inputs: { NOTA: n(72), BATIDAS: n(1) } }),
+    b('mus_tambor', { inputs: { TAMBOR: menu('tambor', '2'), BATIDAS: n(1) } }),
+    mover(25));
+  await importar(p, demo({ robo: [tocar] }));
+  await clicarBloco(p, tocar.id);
+  await esperarPalco(p, () => Myvrel.ator('Robô').x === 25);
+  await esperarPalco(p, () => window.audios?.[0]?.state === 'running');
+}, { audio: true });
+
+caso('marcar "rápido" num bloco próprio é salvo e roda num quadro só', async (p) => {
+  await abrirApp(p);
+  const { b, n, e, pilha } = m.apoio;
+  const definicao = b('procedures_defnoreturn', { fields: { NAME: 'andar' }, inputs: { STACK: e(b('ct_repetir', { inputs: { N: n(60), DO: e(mover(1)) } })) } });
+  const chamar = pilha(b('ev_bandeira'), b('procedures_callnoreturn', { extraState: { name: 'andar' } }));
+  await importar(p, demo({ robo: [definicao, chamar] }));
+  await p.locator(`#blocos g[data-id="${definicao.id}"] .blocklyFieldRect`).last().click();
+  await pausa(900);
+  assert.match(await codigoNaTela(p), /await eu\.semAtualizar\(async \(\) => \{/);
+  const salvo = (await guardados(p)).find((x) => x.nome === 'Teste').projeto;
+  assert.equal(salvo.atores[0].blocos.blocks.blocks[0].fields.TURBO, true);
+  await bandeira(p);
+  await p.waitForFunction(() => document.querySelector('#dados input[aria-label="x"]').value === '60', null, { timeout: 800 });
+});
+
 /* ---------- tablet ---------- */
 for (const [largura, altura] of [[1024, 768], [768, 1024], [1366, 768], [1280, 600]]) {
   caso(`cabe na tela ${largura}x${altura} e a bandeira fica visível`, async (p) => {

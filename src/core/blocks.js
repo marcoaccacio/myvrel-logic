@@ -21,6 +21,9 @@ export const MENUS_FIXOS = {
   direcaoCamada: ['frente', 'tras'],
   numeroNome: ['numero', 'nome'],
   parar: ['tudo', 'este', 'outros'],
+  caneta: ['cor', 'saturacao', 'brilho', 'transparencia'],
+  instrumento: ['1', '2', '3', '4', '5', '6', '7', '8'],
+  tambor: ['1', '2', '3', '4', '5', '6', '7', '8'],
   arrasto: ['arrastavel', 'fixo'],
   atual: ['ano', 'mes', 'dia', 'dia_semana', 'hora', 'minuto', 'segundo'],
   matematica: ['abs', 'piso', 'teto', 'raiz', 'sen', 'cos', 'tan', 'asen', 'acos', 'atan', 'ln', 'log', 'exp', 'exp10'],
@@ -32,7 +35,7 @@ export const MENUS_FIXOS = {
 export const MENUS_DINAMICOS = ['alvoMover', 'alvoApontar', 'alvoTocar', 'alvoDistancia', 'alvoClone',
   'fantasia', 'cenarioMudar', 'cenario', 'som', 'mensagem', 'objeto', 'propriedade'];
 
-export const CATEGORIAS = ['movimento', 'aparencia', 'som', 'eventos', 'controle', 'sensores', 'operadores', 'variaveis', 'meusblocos'];
+export const CATEGORIAS = ['movimento', 'aparencia', 'som', 'musica', 'eventos', 'controle', 'sensores', 'operadores', 'caneta', 'variaveis', 'meusblocos'];
 
 const lista = [];
 function def(categoria, tipo, forma, args, js, so) {
@@ -100,6 +103,16 @@ som('som_mudar_volume', 'cmd', { V: N(-10) }, (c) => `eu.mudarVolume(${c.n('V')}
 som('som_def_volume', 'cmd', { V: N(100) }, (c) => `eu.definirVolume(${c.n('V')});`);
 som('som_volume', 'num', {}, () => atomo('eu.volume', 'num'));
 
+/* música */
+const mus = (...a) => def('musica', ...a);
+mus('mus_tambor', 'cmd', { TAMBOR: M('tambor', '1'), BATIDAS: N(0.25) }, (c) => `await eu.tocarTambor(${c.a('TAMBOR')}, ${c.n('BATIDAS')});`);
+mus('mus_pausa', 'cmd', { BATIDAS: N(0.25) }, (c) => `await eu.pausar(${c.n('BATIDAS')});`);
+mus('mus_nota', 'cmd', { NOTA: N(60), BATIDAS: N(0.25) }, (c) => `await eu.tocarNota(${c.n('NOTA')}, ${c.n('BATIDAS')});`);
+mus('mus_instrumento', 'cmd', { INSTRUMENTO: M('instrumento', '1') }, (c) => `eu.definirInstrumento(${c.a('INSTRUMENTO')});`);
+mus('mus_def_andamento', 'cmd', { BPM: N(60) }, (c) => `${c.usar('definirAndamento')}(${c.n('BPM')});`);
+mus('mus_mudar_andamento', 'cmd', { BPM: N(20) }, (c) => `${c.usar('mudarAndamento')}(${c.n('BPM')});`);
+mus('mus_andamento', 'num', {}, (c) => atomo(c.usar('andamento') + '()', 'num'));
+
 /* eventos: nos chapéus, js() devolve [método, argumento] */
 const ev = (...a) => def('eventos', ...a);
 ev('ev_bandeira', 'chapeu', {}, () => ['aoClicarBandeira']);
@@ -116,7 +129,10 @@ const ct = (...a) => def('controle', ...a);
 ct('ct_esperar', 'cmd', { SEGS: N(1) }, (c) => `await eu.esperar(${c.n('SEGS')});`);
 ct('ct_repetir', 'cmd', { N: N(10), DO: S }, (c) => {
   const i = c.laco();
-  return `for (let ${i} = 0; ${i} < ${c.n('N')}; ${i}++) {\n${c.s('DO', 1, '  await eu.quadro();')}\n}`;
+  const vezes = c.n('N');
+  // como no Scratch: a quantidade é arredondada e calculada uma vez só
+  const inicio = /^\d+$/.test(vezes) ? `${i} = 0; ${i} < ${vezes}` : `${i} = 0, ${i}Max = Math.round(${vezes}); ${i} < ${i}Max`;
+  return `for (let ${inicio}; ${i}++) {\n${c.s('DO', 1, '  await eu.quadro();')}\n}`;
 });
 ct('ct_sempre', 'cmd', { DO: S }, (c) => `while (true) {\n${c.s('DO', 0, '  await eu.quadro();')}\n}`);
 ct('ct_se', 'cmd', { COND: B, DO: S }, (c) => `if (${c.b('COND')}) {\n${c.s('DO')}\n}`);
@@ -184,6 +200,18 @@ op('op_math', 'num', { OP: F('matematica', 'abs'), N: N('') }, (c) => {
   const f = Object.hasOwn(MAT, o) ? MAT[o] : c.usar(Object.hasOwn(trig, o) ? trig[o] : 'seno');
   return atomo(`${f}(${c.n('N')})`, 'num');
 });
+
+/* caneta */
+const can = (...a) => def('caneta', ...a);
+can('can_apagar', 'cmd', {}, () => 'eu.apagarCaneta();');
+can('can_carimbar', 'cmd', {}, () => 'eu.carimbar();', 'ator');
+can('can_abaixar', 'cmd', {}, () => 'eu.abaixarCaneta();', 'ator');
+can('can_levantar', 'cmd', {}, () => 'eu.levantarCaneta();', 'ator');
+can('can_cor', 'cmd', { COR: COR('#e36359') }, (c) => `eu.corDaCaneta(${c.q(c.f('COR'))});`, 'ator');
+can('can_mudar', 'cmd', { PROP: F('caneta', 'cor'), V: N(10) }, (c) => `eu.mudarCaneta(${c.q(c.f('PROP'))}, ${c.n('V')});`, 'ator');
+can('can_def', 'cmd', { PROP: F('caneta', 'cor'), V: N(50) }, (c) => `eu.definirCaneta(${c.q(c.f('PROP'))}, ${c.n('V')});`, 'ator');
+can('can_mudar_tamanho', 'cmd', { T: N(1) }, (c) => `eu.mudarTamanhoCaneta(${c.n('T')});`, 'ator');
+can('can_def_tamanho', 'cmd', { T: N(1) }, (c) => `eu.definirTamanhoCaneta(${c.n('T')});`, 'ator');
 
 /* variáveis e listas */
 const va = (...a) => def('variaveis', ...a);

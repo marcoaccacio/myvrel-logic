@@ -10,7 +10,9 @@ const RESERVADAS = new Set(('break case catch class const continue debugger defa
   // nomes usados pelo código gerado
   'Myvrel eu ator palco globais num maior menor igual juntar letra tamanho contem resto aleatorio seno cosseno tangente ' +
   'arcoSeno arcoCosseno arcoTangente resposta teclaPressionada mouseAbaixado mouseX mouseY cronometro zerarCronometro de variavelDe atual ' +
-  'diasDesde2000 juntarLista apagarItem inserirItem substituirItem item posicaoNaLista listaContem i j k').split(' '));
+  'diasDesde2000 juntarLista apagarItem inserirItem substituirItem item posicaoNaLista listaContem andamento definirAndamento mudarAndamento').split(' '));
+// i, j, k, i3, iMax...: variáveis dos laços gerados
+const DE_LACO = /^[ijk]\d*(Max)?$/;
 
 export function citar(s) {
   return JSON.stringify(String(s))
@@ -24,7 +26,7 @@ const ehIdentificador = (s) => /^[\p{ID_Start}_$][\p{ID_Continue}$]*$/u.test(s);
 export function identificador(nome, usados) {
   let base = String(nome).trim().replace(/\s+/g, '_').replace(/[^\p{ID_Continue}]/gu, '_').slice(0, 60) || 'x';
   if (!/^[\p{ID_Start}_]/u.test(base)) base = '_' + base;
-  if (RESERVADAS.has(base)) base += '_';
+  if (RESERVADAS.has(base) || DE_LACO.test(base)) base += '_';
   let id = base;
   for (let n = 2; usados.has(id); n++) id = base + (base.endsWith('_') ? '' : '_') + n;
   usados.add(id);
@@ -198,8 +200,10 @@ function prepararProcedimentos(ctx, alvo, usadosNoAlvo) {
 
 function procedimento(ctx, p) {
   ctx.params = new Map(p.params.map((x) => [x.id, x.ident]));
-  const corpo = [p.recursivo ? 'await eu.quadro();' : '', comandos(ctx, p.bloco.inputs?.STACK?.block)].filter(Boolean).join('\n');
+  let corpo = [p.recursivo ? 'await eu.quadro();' : '', comandos(ctx, p.bloco.inputs?.STACK?.block)].filter(Boolean).join('\n');
   ctx.params = new Map();
+  const turbo = p.bloco.fields?.TURBO;
+  if (turbo === true || turbo === 'TRUE') corpo = `await eu.semAtualizar(async () => {\n${indentar(corpo)}\n});`;
   return `async function ${p.id}(${['eu', ...p.params.map((x) => x.ident)].join(', ')}) {\n${indentar(corpo)}\n}`;
 }
 

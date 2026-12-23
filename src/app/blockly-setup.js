@@ -4,13 +4,22 @@ import * as Blockly from 'blockly/core';
 import 'blockly/blocks';
 import * as PtBr from 'blockly/msg/pt-br';
 import { BLOCOS, CATEGORIAS, MENUS_FIXOS, TIPOS_DE_MENU } from '../core/blocks.js';
-import { blocos as TEXTOS, menus as ROTULOS, categorias as NOMES_CATEGORIAS } from './i18n/pt-BR.js';
+import { blocos as TEXTOS, menus as ROTULOS, categorias as NOMES_CATEGORIAS, ui as t } from './i18n/pt-BR.js';
 import { CORES } from './cores.js';
 
 export { Blockly, CORES };
 Blockly.setLocale(PtBr);
 // bloco próprio novo sem comentário automático
 Blockly.Msg.PROCEDURES_DEFNORETURN_COMMENT = '';
+
+// Bloco próprio ganha a opção de rodar sem atualizar a tela.
+const iniciarDefinicao = Blockly.Blocks.procedures_defnoreturn.init;
+Blockly.Blocks.procedures_defnoreturn.init = function () {
+  iniciarDefinicao.call(this);
+  const caixa = new Blockly.FieldCheckbox('FALSE');
+  caixa.setTooltip(t.turboDica);
+  this.inputList[0].appendField(caixa, 'TURBO').appendField(t.turbo);
+};
 
 const SEM_PROXIMO = new Set(['ct_sempre', 'ct_apagar_clone']);
 const BANDEIRA = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#fff"><path d="M5 2a1 1 0 0 1 2 0v1c5-2 7 2 13 0v11c-6 2-8-2-13 0v8a1 1 0 0 1-2 0z"/></svg>');

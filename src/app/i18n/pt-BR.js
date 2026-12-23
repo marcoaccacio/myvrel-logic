@@ -54,6 +54,14 @@ export const blocos = {
   som_def_volume: 'mude o volume para {V} %',
   som_volume: 'volume',
 
+  mus_tambor: 'toque o tambor {TAMBOR} por {BATIDAS} batidas',
+  mus_pausa: 'pause por {BATIDAS} batidas',
+  mus_nota: 'toque a nota {NOTA} por {BATIDAS} batidas',
+  mus_instrumento: 'mude o instrumento para {INSTRUMENTO}',
+  mus_def_andamento: 'mude o andamento para {BPM}',
+  mus_mudar_andamento: 'adicione {BPM} ao andamento',
+  mus_andamento: 'andamento',
+
   ev_bandeira: 'quando ⚑ for clicada',
   ev_tecla: 'quando a tecla {TECLA} for apertada',
   ev_clique: 'quando clicar aqui',
@@ -111,6 +119,16 @@ export const blocos = {
   op_arredondar: 'arredonde {N}',
   op_math: '{OP} de {N}',
 
+  can_apagar: 'apague os riscos',
+  can_carimbar: 'carimbe',
+  can_abaixar: 'abaixe a caneta',
+  can_levantar: 'levante a caneta',
+  can_cor: 'mude a cor da caneta para {COR}',
+  can_mudar: 'adicione à caneta: {PROP} {V}',
+  can_def: 'mude na caneta: {PROP} para {V}',
+  can_mudar_tamanho: 'adicione {T} à espessura da caneta',
+  can_def_tamanho: 'mude a espessura da caneta para {T}',
+
   var_valor: '{VAR}',
   var_def: 'mude {VAR} para {VALOR}',
   var_mudar: 'adicione a {VAR} {VALOR}',
@@ -139,6 +157,9 @@ export const menus = {
   numeroNome: { numero: 'número', nome: 'nome' },
   parar: { tudo: 'tudo', este: 'este script', outros: 'os outros scripts daqui' },
   arrasto: { arrastavel: 'arrastável', fixo: 'fixo' },
+  caneta: { cor: 'cor', saturacao: 'saturação', brilho: 'brilho', transparencia: 'transparência' },
+  instrumento: { 1: '1 piano', 2: '2 órgão', 3: '3 violão', 4: '4 baixo', 5: '5 flauta', 6: '6 sino', 7: '7 clarinete', 8: '8 sintetizador' },
+  tambor: { 1: '1 caixa', 2: '2 bumbo', 3: '3 chimbal fechado', 4: '4 chimbal aberto', 5: '5 prato', 6: '6 palmas', 7: '7 tom', 8: '8 agogô' },
   atual: { ano: 'ano', mes: 'mês', dia: 'dia', dia_semana: 'dia da semana', hora: 'hora', minuto: 'minuto', segundo: 'segundo' },
   matematica: { abs: 'módulo', piso: 'arredondar p/ baixo', teto: 'arredondar p/ cima', raiz: 'raiz', sen: 'sen', cos: 'cos', tan: 'tan', asen: 'asen', acos: 'acos', atan: 'atan', ln: 'ln', log: 'log', exp: 'e ^', exp10: '10 ^' },
   tecla: { espaco: 'espaço', cima: '↑', baixo: '↓', esquerda: '←', direita: '→', enter: 'enter', qualquer: 'qualquer' },
@@ -150,8 +171,8 @@ export const menus = {
 };
 
 export const categorias = {
-  movimento: 'Movimento', aparencia: 'Aparência', som: 'Som', eventos: 'Eventos', controle: 'Controle',
-  sensores: 'Sensores', operadores: 'Operadores', variaveis: 'Variáveis', meusblocos: 'Meus blocos',
+  movimento: 'Movimento', aparencia: 'Aparência', som: 'Som', musica: 'Música', eventos: 'Eventos', controle: 'Controle',
+  sensores: 'Sensores', operadores: 'Operadores', caneta: 'Caneta', variaveis: 'Variáveis', meusblocos: 'Meus blocos',
 };
 
 export const ui = {
@@ -203,4 +224,6 @@ export const ui = {
   grandeDemais: 'Arquivo grande demais.',
   semEspaco: 'O navegador não conseguiu salvar. Baixe o arquivo do projeto para não perder o trabalho.',
   fazAlgo: 'faça algo',
+  turbo: 'rápido',
+  turboDica: 'Rodar sem atualizar a tela',
 };

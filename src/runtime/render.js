@@ -13,6 +13,19 @@ export function criarDesenho(aoCarregar) {
   };
   const t1 = tela();
   const t2 = tela();
+  // camada da caneta, com o dobro da resolução para os riscos ficarem nítidos
+  let papel = null;
+  function caneta() {
+    if (!papel) {
+      papel = tela();
+      papel.c.width = 960;
+      papel.c.height = 720;
+      papel.x.scale(2, 2);
+      papel.x.lineCap = 'round';
+      papel.x.lineJoin = 'round';
+    }
+    return papel;
+  }
 
   function imagem(dados) {
     let img = imagens.get(dados);
@@ -113,14 +126,39 @@ export function criarDesenho(aoCarregar) {
   const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
   const parecida = (p, i, c) => (p[i] & 0xf8) === (c[0] & 0xf8) && (p[i + 1] & 0xf8) === (c[1] & 0xf8) && (p[i + 2] & 0xf0) === (c[2] & 0xf0);
 
+  const desenharCaneta = (ctx) => { if (papel) ctx.drawImage(papel.c, 0, 0, 480, 360); };
+
   function cena(r, outros) {
     const x = preparar(t2, r, '#fff');
-    for (const o of outros) desenhar(x, o);
+    for (const o of outros) {
+      desenhar(x, o);
+      if (o.ehPalco) desenharCaneta(x);
+    }
     return pixels(t2, r);
   }
 
   return {
     desenhar,
+    desenharCaneta,
+    precarregar(dados) {
+      for (const a of [dados.palco, ...dados.atores]) for (const f of a.fantasias) imagem(f.dados);
+    },
+    riscar(x0, y0, x1, y1, cor, tamanho) {
+      const { x } = caneta();
+      x.beginPath();
+      x.strokeStyle = x.fillStyle = cor;
+      if (x0 === x1 && y0 === y1) {
+        x.arc(240 + x0, 180 - y0, tamanho / 2, 0, 2 * Math.PI);
+        x.fill();
+      } else {
+        x.lineWidth = tamanho;
+        x.moveTo(240 + x0, 180 - y0);
+        x.lineTo(240 + x1, 180 - y1);
+        x.stroke();
+      }
+    },
+    carimbar(a) { desenhar(caneta().x, a); },
+    limparCaneta() { if (papel) papel.x.clearRect(0, 0, 480, 360); },
     tocando(a, b) {
       const r = regiao(caixa(a), caixa(b));
       if (!r) return false;
